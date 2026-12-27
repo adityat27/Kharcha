@@ -51,26 +51,29 @@ addEventListener('pointerdown', (ev) => {
 class App extends Component {
   constructor() {
     super();
-    this.state = { kind: 'month', pick: this.favourite(), dark: Data.look === 'dark', intro: !still() && !this.locked(), ready: still(), gate: false, settings: false, done: null, editing: '', add: false, analyst: false, detail: '', month: '', months: false, owed: false, noting: null, splitting: false, note: '', day: Data.today, who: [], all: false, tick: '', cat: 'Food', pay: 'UPI', typed: '', gone: '', busy: false, open: '', pop: null, ...this.size() };
+    this.state = { kind: 'month', pick: this.favourite(), dark: Data.look === 'dark', intro: !still() && !this.locked(), ready: still(), gate: false, settings: false, done: null, editing: '', add: false, analyst: false, detail: '', month: '', months: false, owed: false, noting: null, splitting: false, lending: false, friend: '', lendAmt: '', lendFor: '', note: '', day: Data.today, who: [], all: false, tick: '', cat: 'Food', pay: 'UPI', typed: '', gone: '', busy: false, open: '', pop: null, ...this.size() };
     this.dark = Data.look === 'dark'; root.classList.toggle('dark', this.dark); this.day = Data.today;
     Data.listen(() => this.forceUpdate());
   }
   locked() { return Data.online && !Data.signedIn; }
   favourite() { const t = Data.today, l = C.between(C.rupees(Data.list), t.slice(0, 7) + '-01', t); return l.length ? C.byCat(l)[0].name : (this.state && this.state.pick) || 'Swiggy'; }
-  size() { // a 390-wide stage, scaled to the phone, clear of the clock at the top and the home bar at the bottom
-    const w = innerWidth, framed = w > 500, h = innerHeight - (framed ? 32 : 0), safe = document.getElementById('safe'), cs = safe && getComputedStyle(safe), t = cs ? parseFloat(cs.paddingTop) || 0 : 0, b = cs ? parseFloat(cs.paddingBottom) || 0 : 0;
-    const top = t ? t - 8 : 0, foot = Math.max(0, b - 14), s = Math.min(w / 390, (h - top - foot) / 700, 1.35), H = framed ? Math.min(860, h / s) : h / s; return { s, H, framed, top: Math.round(top / s), foot: Math.round(foot / s) };
+  size() { // a 390-wide stage that covers the whole screen, a hair over every edge so no line of background can show
+    const w = innerWidth, framed = w > 500, safe = document.getElementById('safe'), cs = safe && getComputedStyle(safe), t = cs ? parseFloat(cs.paddingTop) || 0 : 0, b = cs ? parseFloat(cs.paddingBottom) || 0 : 0;
+    const full = navigator.standalone === true && t > 20 && w < innerHeight ? Math.max(innerHeight, screen.height) : innerHeight; // iPhone leaves the clock's height out of innerHeight, though the app is drawn there too
+    const h = full - (framed ? 32 : 0), top = t ? t - 8 : 0, foot = Math.max(0, b - 14), over = framed ? 0 : 1, s = Math.min((w + over) / 390, (h - top - foot) / 700, 1.35), H = framed ? Math.min(860, h / s) : (h + over) / s;
+    root.style.setProperty('--full', full + 'px');
+    return { s, H, framed, x: (w - 390 * s) / 2, y: framed ? (full - H * s) / 2 : -0.5, top: Math.round(top / s), foot: Math.round(foot / s) };
   }
   componentDidMount() {
     addEventListener('resize', () => { if (!/^INPUT$/.test(document.activeElement.tagName)) this.setState(this.size()); }); // the keyboard must not resize the app
     addEventListener('keydown', (e) => this.key(e)); addEventListener('click', (e) => this.pass(e), true);
     addEventListener('focusout', () => setTimeout(() => { if (!/^INPUT$/.test(document.activeElement.tagName)) { scrollTo(0, 0); this.setState(this.size()); } }, 120)); [80, 400, 1200].forEach((ms) => setTimeout(() => this.setState(this.size()), ms));
-    document.addEventListener('gesturestart', (e) => e.preventDefault());
+    addEventListener('scroll', () => { if (scrollX || scrollY) scrollTo(0, 0); }); document.addEventListener('gesturestart', (e) => e.preventDefault());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.shut(); else { this.newDay(); Data.sync(); } }); addEventListener('pagehide', () => this.shut());
     addEventListener('online', () => Data.sync()); setInterval(() => { if (document.hidden) return; this.newDay(); if (Data.waiting) Data.sync(); }, 20000);
     Data.sync(); if (this.state.intro) this.opening().then(() => this.news()); else { this.setState({ ready: true }); if (!this.locked()) this.news(); }
   }
-  componentDidUpdate() { const m = document.querySelector('meta[name=theme-color]'), c = color('ground'); if (m && m.content !== c) m.content = c; if (this.was && !this.locked()) { this.was = false; this.setState({ intro: !still(), ready: still(), pick: this.favourite() }, () => { if (!still()) this.opening(); }); } else if (this.locked()) this.was = true; }
+  componentDidUpdate() { const s = this.state, m = document.querySelector('meta[name=theme-color]'), c = s.gate ? SEA.bright : color(this.locked() || s.intro || s.add || s.done ? 'bright' : s.detail || s.months || s.owed || s.settings ? 'deep' : s.analyst ? 'an' : 'ground'); if (m && m.content !== c) m.content = c; if (!s.framed && this.back !== c) root.style.background = this.back = c; if (this.was && !this.locked()) { this.was = false; this.setState({ intro: !still(), ready: still(), pick: this.favourite() }, () => { if (!still()) this.opening(); }); } else if (this.locked()) this.was = true; }
 
   /* ---------- the calendar moving on ---------- */
   newDay() { // at midnight, or when the app is opened on another day: a new month starts by itself
@@ -91,7 +94,7 @@ class App extends Component {
     this.gateEl.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.8)' }], { duration: 180, fill: 'forwards' }); this.gateBox.animate([{ backgroundColor: SEA.bright }, { backgroundColor: color('deep') }], { duration: 440, easing: 'ease-in', fill: 'forwards' });
     this.setState({ ready: true }); await this.clip(this.gateBox, this.boardEl, false, 36); this.setState({ gate: false });
   }
-  home() { return { month: '', kind: 'month', pick: this.favourite(), add: false, analyst: false, detail: '', months: false, owed: false, noting: null, splitting: false, settings: false, gate: false, open: '', pop: null, tick: '', editing: '', typed: '', note: '', who: [] }; }
+  home() { return { month: '', kind: 'month', pick: this.favourite(), add: false, analyst: false, detail: '', months: false, owed: false, noting: null, splitting: false, lending: false, friend: '', lendAmt: '', lendFor: '', settings: false, gate: false, open: '', pop: null, tick: '', editing: '', typed: '', note: '', who: [] }; }
   leave() { this.recolour(() => { Data.second = false; root.classList.remove('sea'); return new Promise((ok) => this.setState(this.home(), ok)); }, this.lockEl); }
   shut() { // leaving the app closes the second page at once, whatever was open on it
     this.knocks = []; if (!Data.second && !this.state.gate) return; root.classList.add('flip'); root.classList.remove('sea'); Data.second = false; if (this.spread) this.spread.skipTransition();
@@ -126,13 +129,24 @@ class App extends Component {
   goHome() { if (this.state.analyst) this.hide({ analyst: false }, 'anBox', this.anBtn); else if (this.state.month) this.setState({ month: '', kind: 'month' }); }
   openMonths() { this.show({ months: true }, 'monBox', this.sayEl, 23); }
   pickMonth(m) { this.setState({ month: m === Data.today.slice(0, 7) ? '' : m, kind: 'month' }); this.hide({ months: false }, 'monBox'); }
-  openOwed() { this.show({ owed: true, tick: '' }, 'oweBox', this.owedEl, 24); }
+  openOwed() { this.show({ owed: true, tick: '', sure: '' }, 'oweBox', this.owedEl, 24); }
   openNote(from) { this.show({ noting: { text: this.state.note } }, 'noteBox', from, 21); }
   keepNote() { const n = this.state.noting, text = n.text.trim().replace(/\s+/g, ' ').slice(0, 40); this.setState({ note: text }); this.hide({ noting: null, open: '' }, 'noteBox'); }
   openSplit(from) { this.show({ splitting: true, friend: '' }, 'splitBox', from, 21); }
   addFriend(name) { const n = name.replace(/[,()\d|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 16), who = this.state.who; if (n && who.length < 5 && !who.some((x) => x.toLowerCase() === n.toLowerCase())) this.setState({ who: who.concat(n[0].toUpperCase() + n.slice(1)) }); this.setState({ friend: '' }); }
   keepSplit() { if ((this.state.friend || '').trim()) this.addFriend(this.state.friend); this.hide({ splitting: false }, 'splitBox'); }
   share() { const s = this.state, amt = Math.round(+s.typed * 100), n = s.who.length; return n ? Math.floor(amt / (n + (s.all ? 0 : 1)) / 100) * 100 || Math.floor(amt / (n + (s.all ? 0 : 1))) : 0; } // whole rupees, so nobody owes ₹33.33
+  openLend(from) { this.show({ lending: true, friend: '', lendAmt: '', lendFor: '' }, 'lendBox', from, 23); }
+  keepLend(e) {
+    if (e) e.preventDefault(); const s = this.state, clean = (t, n) => t.replace(/\s+/g, ' ').trim().slice(0, n), who = clean(s.friend.replace(/[,()\d|]/g, ' '), 16), amt = Math.round(parseFloat(s.lendAmt) * 100);
+    const miss = !who ? 'friend2' : !(amt > 0 && amt <= 1e10) ? 'lend-amt' : ''; if (miss) { const el = document.getElementById(miss); el.focus({ preventScroll: true }); if (!still()) el.animate([0, -10, 9, -6, 3, 0].map((x) => ({ transform: `translateX(${x}px)` })), { duration: 340 }); return; }
+    Data.lend(who[0].toUpperCase() + who.slice(1), amt, clean(s.lendFor, 40) || 'Lent'); this.hide({ lending: false }, 'lendBox');
+  }
+  async forget(e, i, el) { // takes one friend off. The expense itself stays where it is
+    if (this.state.busy) return; const id = e.id + i; if (this.state.sure !== id) { this.setState({ sure: id }); clearTimeout(this.unsure); this.unsure = setTimeout(() => this.setState({ sure: '' }), 3000); return; }
+    const row = el.closest('.debt'); if (row && !still()) await row.animate([{ height: '68px', marginBottom: '8px', opacity: 1, transform: 'none' }, { height: '68px', marginBottom: '8px', opacity: 0, transform: 'translateX(-60%)', offset: 0.5 }, { height: '0px', marginBottom: '0px', opacity: 0, transform: 'translateX(-60%)' }], { duration: 440, easing: 'ease-in-out', fill: 'forwards' }).finished;
+    this.setState({ sure: '' }); if (/^lent-/.test(e.id)) Data.drop(e.id); else Data.change(e.id, { owed: e.owed.filter((_, k) => k !== i) });
+  }
   async settle(e, i, el) { // the tick is drawn, the row folds away, and it comes off what you spent
     if (this.state.busy) return; const paid = !e.owed[i].paid, id = e.id + i; this.setState({ busy: true, tick: id }); await wait(520);
     if (el && !still()) await el.animate([{ height: '68px', marginBottom: '8px', opacity: 1 }, { height: '0px', marginBottom: '0px', opacity: 0 }], { duration: 300, easing: 'ease-in-out', fill: 'forwards' }).finished;
@@ -172,18 +186,18 @@ class App extends Component {
     if (!this.spread || e.target !== root || !e.isTrusted) return; const go = this.spread, x = e.clientX, y = e.clientY; go.skipTransition(); await go.finished.catch(() => {});
     const el = document.elementFromPoint(x, y), b = el && el.closest('button'); if (b) b.click();
   }
-  key(e) { const s = this.state; if (e.metaKey || e.ctrlKey) return; if (e.key === 'Escape') { if (s.noting) this.keepNote(); else if (s.splitting) this.keepSplit(); else if (s.settings) this.closeSettings(); else if (s.done) this.closeDone(); else if (s.months && !s.settings) this.hide({ months: false }, 'monBox'); else if (s.add) this.closeAdd(); else if (s.owed) this.hide({ owed: false }, 'oweBox'); else if (s.detail) this.closeDetail(); else this.goHome(); } else if (s.add && !s.noting && !s.splitting) { if (/^[\d.]$/.test(e.key)) this.type(e.key); else if (e.key === 'Backspace') this.type('⌫'); } }
+  key(e) { const s = this.state; if (e.metaKey || e.ctrlKey) return; if (e.key === 'Escape') { if (s.noting) this.keepNote(); else if (s.splitting) this.keepSplit(); else if (s.lending) this.hide({ lending: false }, 'lendBox'); else if (s.settings) this.closeSettings(); else if (s.done) this.closeDone(); else if (s.months && !s.settings) this.hide({ months: false }, 'monBox'); else if (s.add) this.closeAdd(); else if (s.owed) this.hide({ owed: false }, 'oweBox'); else if (s.detail) this.closeDetail(); else this.goHome(); } else if (s.add && !s.noting && !s.splitting) { if (/^[\d.]$/.test(e.key)) this.type(e.key); else if (e.key === 'Backspace') this.type('⌫'); } }
 
   /* ---------- screens ---------- */
   render(_, s) {
     const real = Data.today, past = !!s.month, today = past ? s.month + '-' + C.p2(C.daysIn(s.month)) : real, m = C.monthName(today), all = Data.list.map(net), [a, b] = C.range(s.kind, today), now = C.between(C.rupees(all), a, b), of = (n) => C.sum(now.filter((e) => e.cat === n)), usd = C.between(C.dollars(all), today.slice(0, 7) + '-01', today), most = Math.max(1, ...ORDER.map(of));
     const go = s.ready, pick = s.pick, spent = Data.second ? 'Private' : 'Spent', say = s.kind === 'week' ? spent + ' this week' : s.kind === 'half' ? '1 to 15 ' + m : s.kind === 'rest' ? '16 to ' + C.daysIn(today.slice(0, 7)) + ' ' + m : Data.second ? 'Private, ' + m : 'Spent in ' + m, pop = s.pop;
-    const due = Data.list.flatMap(waiting), dueOf = (cur) => C.sum(Data.list.filter((e) => e.cur === cur).flatMap(waiting)), owes = [dueOf('INR') || !dueOf('USD') ? C.rs(dueOf('INR')) : '', dueOf('USD') ? C.usd(dueOf('USD')) : ''].filter(Boolean), over = s.months || s.owed || s.add || !!s.detail || !!s.done || s.gate;
-    const stage = { height: s.H + 'px', transform: `scale(${s.s}) translate(-50%, -50%)`, '--top': s.top + 'px', '--foot': s.foot + 'px' }; root.classList.toggle('framed', s.framed);
+    const debts = Data.list.concat(Data.lent), due = debts.flatMap(waiting), dueOf = (cur) => C.sum(debts.filter((e) => e.cur === cur).flatMap(waiting)), owes = [dueOf('INR') || !dueOf('USD') ? C.rs(dueOf('INR')) : '', dueOf('USD') ? C.usd(dueOf('USD')) : ''].filter(Boolean), over = s.months || s.owed || s.add || !!s.detail || !!s.done || s.gate;
+    const stage = { height: s.H + 'px', transform: `translate(${s.x}px, ${s.y}px) scale(${s.s})`, '--top': s.top + 'px', '--foot': s.foot + 'px' }; root.classList.toggle('framed', s.framed);
     if (this.locked()) return html`<div class=${'stage' + (s.framed ? ' round' : '')} ref=${(e) => { if (e) this.box = e; }} style=${stage}>${this.welcome(s)}</div>`;
     return html`<div class=${'stage' + (s.framed ? ' round' : '') + (s.busy || s.intro || s.gate ? ' busy' : '')} ref=${(e) => { if (e) this.box = e; }} style=${stage}>
       <main class="sheet" inert=${over || s.analyst}>
-        <div class="top"><button class="say" aria-label=${say + ", choose a month"} ref=${(e) => { if (e) this.sayEl = e; }} onClick=${() => this.openMonths()}><span class="swap" key=${say}>${say}</span><${Icon} size=${18} w=${3.4} d="M5 9l7 7 7-7" />${this.trouble() && html`<span class="dot2"></span>`}</button><button class="ring theme owes" ref=${(e) => { if (e) this.owedEl = e; }} aria-label=${'Owed to you, ' + owes.join(' and ')} onClick=${() => this.openOwed()}><${Icon} size=${23} w=${2.4} d="M9 11a3.500 3.500 0 1 0 0-7a3.500 3.500 0 0 0 0 7M2.500 20c0-3.800 2.900-6 6.500-6s6.500 2.200 6.500 6M16 4.300a3.500 3.500 0 0 1 0 6.400M18.500 14.600c1.900 .9 3 2.700 3 5.400" />${due.length > 0 && html`<span class="count" key=${due.length}>${due.length}</span>`}</button>${Data.second ? html`<button class="ring theme" key="lock" aria-label="Close this page" ref=${(e) => { if (e) this.lockEl = e; }} onClick=${() => this.leave()}><span class="turn"><${Icon} size=${22} d="M6.500 11h11a1.500 1.500 0 0 1 1.500 1.500v6a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 5 18.500v-6A1.500 1.500 0 0 1 6.500 11M8 11V8a4 4 0 0 1 8 0v3" /></span></button>` : html`<button class="ring theme" key="look" aria-label=${s.dark ? 'Light colours' : 'Dark colours'} ref=${(e) => { if (e) this.themeEl = e; }} onClick=${() => this.theme()}><span class="turn" key=${String(s.dark)}><${Icon} size=${22} d=${s.dark ? 'M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0M12 2.500v1.500M12 20v1.500M2.500 12H4M20 12h1.500M5.300 5.300l1 1M17.700 17.700l1 1M5.300 18.700l1-1M17.700 6.300l1-1' : 'M20 14.5A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z'} /></span></button>`}</div>
+        <div class="top"><button class="say" aria-label=${say + ", choose a month"} ref=${(e) => { if (e) this.sayEl = e; }} onClick=${() => this.openMonths()}><span class="swap" key=${say}>${say}</span><${Icon} size=${18} w=${3.4} d="M5 9l7 7 7-7" />${this.trouble() && html`<span class="dot2"></span>`}</button><button class="ring theme owes" ref=${(e) => { if (e) this.owedEl = e; }} aria-label=${'Who owes you, ' + owes.join(' and ')} onClick=${() => this.openOwed()}><${Icon} size=${23} w=${2.4} d="M9 11a3.500 3.500 0 1 0 0-7a3.500 3.500 0 0 0 0 7M2.500 20c0-3.800 2.900-6 6.500-6s6.500 2.200 6.500 6M16 4.300a3.500 3.500 0 0 1 0 6.400M18.500 14.600c1.900 .9 3 2.700 3 5.400" />${due.length > 0 && html`<span class="count" key=${due.length}>${due.length}</span>`}</button>${Data.second ? html`<button class="ring theme" key="lock" aria-label="Close this page" ref=${(e) => { if (e) this.lockEl = e; }} onClick=${() => this.leave()}><span class="turn"><${Icon} size=${22} d="M6.500 11h11a1.500 1.500 0 0 1 1.500 1.500v6a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 5 18.500v-6A1.500 1.500 0 0 1 6.500 11M8 11V8a4 4 0 0 1 8 0v3" /></span></button>` : html`<button class="ring theme" key="look" aria-label=${s.dark ? 'Light colours' : 'Dark colours'} ref=${(e) => { if (e) this.themeEl = e; }} onClick=${() => this.theme()}><span class="turn" key=${String(s.dark)}><${Icon} size=${22} d=${s.dark ? 'M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0M12 2.500v1.500M12 20v1.500M2.500 12H4M20 12h1.500M5.300 5.300l1 1M17.700 17.700l1 1M5.300 18.700l1-1M17.700 6.300l1-1' : 'M20 14.5A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z'} /></span></button>`}</div>
         <h1 class="total" ref=${(e) => { if (e) this.totalEl = e; }} onClick=${() => this.knock()}><${Roll} text=${C.rs(go ? C.sum(now) : 0)} /></h1>
         <${Seg} label="Which days" options=${kinds(!past, C.daysIn(today.slice(0, 7)))} value=${s.kind} onPick=${(kind) => this.setState({ kind })} />
         <button class="board" aria-label=${'See every ' + pick + ' expense'} ref=${(e) => { if (e) this.boardEl = e; }} onClick=${() => this.openDetail(pick, this.boardEl, 36)}>
@@ -204,6 +218,7 @@ class App extends Component {
       ${s.months && this.months(s, all, real)}
       ${s.owed && this.owing(s, owes)}
       ${s.add && this.adder(s, Data.list)}
+      ${s.lending && this.lender(s)}
       ${s.settings && this.options(s)}
       ${s.done && this.finished(s)}
       ${s.splitting && this.splitter(s)}
@@ -245,12 +260,26 @@ class App extends Component {
     </section>`;
   }
   owing(s, owes) {
-    const list = Data.list.flatMap((e) => (e.owed || []).map((o, i) => ({ e, o, i }))).sort((x, y) => (x.e.d < y.e.d ? 1 : x.e.d > y.e.d ? -1 : 0)), open = list.filter((x) => !x.o.paid), done = list.filter((x) => x.o.paid);
-    const row = ({ e, o, i }) => { const id = e.id + i, on = o.paid !== (s.tick === id); return html`<button class=${'debt' + (on ? ' on' : '')} key=${id + o.paid} data-in aria-pressed=${o.paid} aria-label=${`${o.who}, ${C.money({ amt: o.amt, cur: e.cur })}, ${o.paid ? 'paid' : 'not paid yet'}`} onClick=${(ev) => this.settle(e, i, ev.currentTarget)}><span class="tick"><svg width="46" height="46" viewBox="0 0 46 46" aria-hidden="true"><path pathLength="1" d="M11 24C14 26 17 30 19.500 34C23 26 30 16 38 9" /></svg></span><span><strong>${o.who}</strong><small>${e.name}, ${C.shortDate(e.d)}</small></span><b>${C.money({ amt: o.amt, cur: e.cur })}</b></button>`; };
-    return html`<section class="sheet detail" role="dialog" aria-modal="true" aria-label="Owed to you" ref=${(e) => { if (e) this.oweBox = e; }}>
-      <div class="top"><button class="ring" aria-label="Back" onClick=${() => this.hide({ owed: false }, 'oweBox')}><${Icon} w=${3} d="M14.500 5l-7 7 7 7" /></button></div>
-      <div class="hero"><${Drawing} name="Owed" hue=${ON_DEEP} h=${s.H} dark=${s.dark + "-" + Data.second} zoom=${s.s} /><div class="cap"><span class="name">Owed to you</span><span class="amt" style=${{ fontSize: owes.join('').length > 7 ? '30px' : '44px' }}>${owes.map((t, i) => html`<${Roll} key=${i} text=${(i ? ' + ' : '') + t} />`)}</span></div></div>
-      <div class="list">${open.map(row)}${!open.length && html`<p class="none">${done.length ? 'All settled. Nobody owes you anything.' : 'Nobody owes you anything. When you add an expense, tap Split.'}</p>`}${done.length > 0 && html`<h3>Paid back</h3>`}${done.map(row)}</div>
+    const list = Data.list.concat(Data.lent).flatMap((e) => (e.owed || []).map((o, i) => ({ e, o, i }))).sort((x, y) => (x.e.d < y.e.d ? 1 : x.e.d > y.e.d ? -1 : 0)), open = list.filter((x) => !x.o.paid), done = list.filter((x) => x.o.paid);
+    const row = ({ e, o, i }) => { const id = e.id + i, on = o.paid !== (s.tick === id), cash = C.money({ amt: o.amt, cur: e.cur }), sure = s.sure === id; return html`<div class=${'debt' + (on ? ' on' : '')} key=${id + o.who + o.paid} data-in><button class="who" aria-pressed=${o.paid} aria-label=${`${o.who}, ${cash}, ${o.paid ? 'paid' : 'not paid yet'}`} onClick=${(ev) => this.settle(e, i, ev.currentTarget.parentElement)}><span class="tick"><svg width="46" height="46" viewBox="0 0 46 46" aria-hidden="true"><path pathLength="1" d="M11 24C14 26 17 30 19.500 34C23 26 30 16 38 9" /></svg></span><span><strong>${o.who}</strong><small>${e.name}, ${C.shortDate(e.d)}</small></span><b>${cash}</b></button><button class=${'del' + (sure ? ' sure' : '')} aria-label=${sure ? 'Tap again to delete ' + o.who : 'Delete ' + o.who} onClick=${(ev) => this.forget(e, i, ev.currentTarget)}>${sure ? 'Delete' : html`<${Icon} size=${20} w=${2.4} d="M4 7h16M9.500 7V4.500h5V7M6.500 7l1 13h9l1-13M10 11v5.500M14 11v5.500" />`}</button></div>`; };
+    return html`<section class="sheet detail owing" role="dialog" aria-modal="true" aria-label="Who owes you" ref=${(e) => { if (e) this.oweBox = e; }}>
+      <div class="top"><button class="ring" aria-label="Back" onClick=${() => this.hide({ owed: false }, 'oweBox')}><${Icon} w=${3} d="M14.500 5l-7 7 7 7" /></button><button class="plusone" onClick=${(e) => this.openLend(e.currentTarget)}><${Icon} size=${20} w=${3.2} d="M12 5v14M5 12h14" />Add</button></div>
+      <div class="hero"><${Drawing} name="Owed" hue=${ON_DEEP} h=${s.H} dark=${s.dark + "-" + Data.second} zoom=${s.s} /><div class="cap"><span class="name">Who owes<br />you</span><span class="amt" style=${{ fontSize: owes.join('').length > 7 ? '30px' : '44px' }}>${owes.map((t, i) => html`<${Roll} key=${i} text=${(i ? ' + ' : '') + t} />`)}</span></div></div>
+      <div class="list">${open.map(row)}${!open.length && html`<p class="none">${done.length ? 'All settled. Nobody owes you anything.' : 'Nobody owes you anything. Tap Add, or use Split when you add an expense.'}</p>`}${done.length > 0 && html`<h3>Paid back</h3>`}${done.map(row)}</div>
+    </section>`;
+  }
+  lender(s) {
+    const known = [...new Set(Data.list.concat(Data.lent).slice().reverse().flatMap((e) => (e.owed || []).map((o) => o.who)))].slice(0, 4), set = (k) => (e) => this.setState({ [k]: e.target.value });
+    return html`<section class="sheet detail side lend" role="dialog" aria-modal="true" aria-label="Add who owes you" ref=${(e) => { if (e) this.lendBox = e; }}>
+      <div class="top"><button class="ring" aria-label="Close" onClick=${() => this.hide({ lending: false }, 'lendBox')}><${Icon} w=${3} d="M6 6l12 12M18 6L6 18" /></button></div>
+      <div class="hero"><${Drawing} name="Owed" hue=${ON_DEEP} h=${s.H} dark=${s.dark + "-" + Data.second} zoom=${s.s} /><div class="cap"><span class="name big">Who owes<br />you?</span></div></div>
+      <form onSubmit=${(e) => this.keepLend(e)}>
+        <div class="write" data-in><input id="friend2" data-type aria-label="Friend’s name" placeholder="Friend’s name" maxlength="16" autocomplete="off" autocapitalize="words" enterkeyhint="next" value=${s.friend} onInput=${set('friend')} onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById('lend-amt').focus({ preventScroll: true }); } }} /></div>
+        ${known.length > 0 && html`<div class="friends" data-in>${known.map((n) => html`<button type="button" key=${n} class=${s.friend === n ? 'in' : ''} onClick=${() => { this.setState({ friend: n }); document.getElementById('lend-amt').focus({ preventScroll: true }); }}>${n}</button>`)}</div>`}
+        <div class="duo" data-in><label class="write rupee"><span>₹</span><input id="lend-amt" aria-label="Amount" inputmode="decimal" placeholder="0" maxlength="9" autocomplete="off" value=${s.lendAmt} onInput=${(e) => this.setState({ lendAmt: e.target.value.replace(/[^\d.]/g, '') })} /></label><div class="write"><input id="lend-for" aria-label="What for" placeholder="What for" maxlength="40" autocomplete="off" enterkeyhint="done" value=${s.lendFor} onInput=${set('lendFor')} /></div></div>
+        <button class="save" data-in>Save</button>
+        <p class="tip" data-in>This isn’t counted as spending. For something you paid for, use Split when you add it.</p>
+      </form>
     </section>`;
   }
   noter(s) {

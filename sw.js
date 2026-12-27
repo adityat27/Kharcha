@@ -1,6 +1,6 @@
 // Lets Kharcha open at once, with or without internet. Each version is stored whole, so old and new files never mix.
 // Your expenses are never stored here. Change the number below with every new version.
-const CACHE = 'kharcha-11';
+const CACHE = 'kharcha-12';
 const FILES = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'vendor/preact-htm.js', 'app/style.css', 'app/core.js', 'app/art.js', 'app/pictures.js', 'app/chalk.js', 'app/data.js', 'app/app.js', 'fonts/rubik.woff2', 'fonts/rubik-ext.woff2', 'icons/icon-192.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((n) => n.startsWith('kharcha-') && n !== CACHE).map((n) => caches.delete(n)))).then(() => self.clients.claim())));

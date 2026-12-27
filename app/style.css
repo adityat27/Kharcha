@@ -5,15 +5,17 @@
 /* the second page: the same app at the bottom of the sea */
 :root.sea { color-scheme: dark; --night: #06282f; --bright: #5fdcdf; --mint: #9eecec; --mid: #b4efed; --pale: #d9f7f5; --soft: #4c7a80; --lift: #1a5562; --fill: #23707f; --ground: #041b21; --card: #0d3a45; --ink: #d9f7f5; --deep: #0d3a45; --bar: #1a5562; --dot: #041b21; --an: #0d3a45; --nav: #5fdcdf; --navink: #06282f; --plus: #06282f; --plusink: #5fdcdf; --side: #0d3a45; --out: #021014; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
+/* No overflow rule here: iPhone would cut the page off by the height of the clock. Scrolling is stopped by touch-action instead. */
+html, body { margin: 0; overscroll-behavior: none; }
+html { height: var(--full, 100%); background: var(--ground); }
 #safe { position: fixed; visibility: hidden; padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); }
-body { position: fixed; inset: 0; background: var(--ground); color: var(--ink); font: 500 16px/1.3 Rubik, system-ui, sans-serif; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+body { position: absolute; left: 0; top: 0; width: 100%; height: var(--full, 100%); color: var(--ink); font: 500 16px/1.3 Rubik, system-ui, sans-serif; -webkit-user-select: none; user-select: none; touch-action: none; }
 button { font: inherit; color: inherit; border: 0; padding: 0; background: none; cursor: pointer; touch-action: manipulation; }
 :focus-visible { outline: 3px solid var(--bright); outline-offset: 3px; }
 h1, h2, p { margin: 0; }
-.framed body { background: var(--out); }
-#app { position: absolute; inset: 0; }
-.stage { position: absolute; left: 50%; top: 50%; width: 390px; transform-origin: 0 0; background: var(--ground); overflow: hidden; }
+.framed, .framed body { background: var(--out); }
+#app { position: absolute; inset: 0; overflow: hidden; }
+.stage { position: absolute; left: 0; top: 0; width: 390px; transform-origin: 0 0; background: var(--ground); overflow: hidden; }
 .stage.round, .round > .sheet { border-radius: 44px; }
 .stage.busy { pointer-events: none; }
 .sheet { isolation: isolate; position: absolute; inset: 0; padding: calc(24px + var(--top, 0px)) 22px calc(22px + var(--foot, 0px)); display: flex; flex-direction: column; }
@@ -122,6 +124,8 @@ nav.an .plus { background: var(--night); color: var(--bright); }
 .none { padding: 26px 4px; font-size: 18px; }
 
 /* months, what friends owe you, notes */
+.owing .hero { margin-top: 6px; }
+.owing .cap .name { line-height: 1.05; margin-bottom: 4px; }
 .cap .big { font-size: 34px; line-height: 1.02; font-weight: 800; letter-spacing: -.8px; }
 .month { position: relative; display: flex; align-items: center; justify-content: space-between; width: 100%; height: 68px; margin-bottom: 8px; padding: 0 24px; border-radius: 34px; overflow: hidden; background: var(--lift); font-size: 19px; text-align: left; }
 .month i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 34px; background: var(--fill); animation: grow .8s var(--spring) backwards; }
@@ -130,18 +134,30 @@ nav.an .plus { background: var(--night); color: var(--bright); }
 .month.on { color: var(--night); }
 .month.on i { background: var(--bright); }
 .month.on { background: var(--mid); }
-.debt { display: flex; align-items: center; gap: 14px; width: 100%; height: 68px; margin-bottom: 8px; padding: 0 24px 0 11px; border-radius: 34px; overflow: hidden; background: var(--lift); text-align: left; transition: background .4s, color .4s; }
+.debt { display: flex; align-items: center; width: 100%; height: 68px; margin-bottom: 8px; padding-right: 8px; border-radius: 34px; overflow: hidden; background: var(--lift); }
+.who { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 13px; padding: 0 6px 0 11px; border-radius: 34px; text-align: left; }
+.del { flex: none; min-width: 46px; height: 46px; border-radius: 23px; display: grid; place-items: center; transition: background .25s; }
+.del.sure { padding: 0 15px; background: var(--bright); color: var(--night); font-weight: 700; }
+.plusone { margin-left: auto; height: 46px; padding: 0 20px 0 15px; border-radius: 23px; background: var(--bright); color: var(--night); display: flex; align-items: center; gap: 7px; font-size: 17px; font-weight: 700; }
 .debt strong { display: block; font-size: 18px; font-weight: 600; }
 .debt small { display: block; font-size: 14px; font-weight: 400; }
-.debt > span:nth-child(2) { flex: 1; min-width: 0; }
-.debt > b { font-size: 20px; font-weight: 700; }
+.who > span:nth-child(2) { flex: 1; min-width: 0; }
+.who > b { font-size: 20px; font-weight: 700; }
 .tick { flex: none; width: 46px; height: 46px; border-radius: 23px; box-shadow: inset 0 0 0 3px var(--pale); transition: background .3s, box-shadow .3s; }
 .tick path { fill: none; stroke: var(--night); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 2; stroke-dashoffset: 1.2; transition: stroke-dashoffset .42s var(--smooth); }
 .debt.on .tick { background: var(--bright); box-shadow: inset 0 0 0 3px var(--bright); }
 .debt.on .tick path { stroke-dashoffset: 0; }
 .list h3 { margin: 20px 4px 10px; font-size: 17px; font-weight: 600; }
 .side { padding-bottom: calc(22px + var(--foot, 0px)); }
+.lend .friends { margin: 10px 0 0; }
+.duo { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 8px; }
+.duo .write { margin-top: 10px; }
+.write.rupee span { position: absolute; left: 22px; top: 0; line-height: 62px; color: var(--night); font-size: 20px; font-weight: 700; }
+.write.rupee input { padding: 0 14px 0 42px; }
+.write:not(:has(.ring)):not(.rupee) input { padding-right: 20px; }
+.lend .save { width: 100%; }
 .side .hero { height: 190px; margin-top: -24px; }
+.lend .top + .hero { height: 172px; }
 .write { flex: none; position: relative; margin-top: 16px; }
 .write input { width: 100%; height: 62px; padding: 0 70px 0 24px; border: 0; border-radius: 31px; background: var(--pale); color: var(--night); font: 600 20px Rubik, system-ui, sans-serif; -webkit-user-select: text; user-select: text; }
 .write input::placeholder { color: var(--soft); opacity: 1; font-weight: 500; }

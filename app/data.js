@@ -5,6 +5,8 @@
 const C = window.Core, NAME = 'kharcha', API = (window.KHARCHA && window.KHARCHA.API_URL) || '', NEEDS = 2; // the version of the Google script this app needs
 const blank = () => ({ entries: [], ops: [], rev: 0, set: { up: 0, pocket: 0, learn: {} }, key: '', seen: '', look: 'light', push: '', script: 0 });
 let S; try { S = { ...blank(), ...JSON.parse(localStorage.getItem(NAME) || '{}') }; } catch (_) { S = blank(); }
+// Money a friend owes you that was never an expense. It is kept on the Sheet's hidden tab, which no total ever counts, and its id says which page it belongs to.
+const lent = (e) => /^lent-/.test(e.id);
 const tidy = (e) => (e.cat === 'Other' ? { ...e, cat: 'Entertainment' } : e); // the old name of a category
 S.entries = S.entries.map(tidy); S.ops = S.ops.map(tidy);
 let tell = () => {}, busy = null, status = S.key ? 'ok' : 'local', full = false, second = false, seenList = null;
@@ -83,7 +85,9 @@ async function pushOff() {
 
 window.Data = {
   get today() { return C.of(new Date()); },
-  get list() { return seenList || (seenList = S.entries.filter((e) => !!e.sec === second)); }, // only ever one page at a time
+  get list() { return seenList || (seenList = S.entries.filter((e) => !lent(e) && !!e.sec === second)); }, // only ever one page at a time
+  get lent() { return S.entries.filter((e) => lent(e) && /^lent-s/.test(e.id) === second); },
+  lend: (who, amt, name) => put({ id: (second ? 'lent-s' : 'lent-n') + uid(), d: C.of(new Date()), name, cat: 'Entertainment', amt, cur: 'INR', pay: 'UPI', owed: [{ who, amt, paid: false }], sec: true, at: Date.now() }),
   get second() { return second; }, set second(on) { second = !!on; seenList = null; },
   listen: (f) => { tell = f; },
   add: (e) => put({ ...e, sec: second, at: Date.now() }),
