@@ -1,6 +1,6 @@
 # Kharcha
 
-A simple monthly expense tracker for one person. Type `swiggy 240` and it does the rest: totals for the week, the 1st to 15th and the month, with Apple Card kept apart in dollars.
+A monthly expense tracker for one person, drawn in chalk. Totals for the week, the 1st to 15th and the month, a look back at every month, who owes you, and Apple Card kept apart in dollars.
 
 - **The app** is the files in this folder, served by GitHub Pages. No build step.
 - **The data** lives in a private Google Sheet. `google/Code.gs` is the script behind it.
@@ -11,9 +11,10 @@ A simple monthly expense tracker for one person. Type `swiggy 240` and it does t
 | File | What it does |
 | --- | --- |
 | `config.js` | The link to the Google script |
-| `core.js` | Reads what you type, and does every sum |
-| `store.js` | Saves on the phone and syncs with the Sheet |
-| `app.js`, `style.css`, `art.js` | The screens |
-| `sw.js` | Opens without internet, and shows notifications |
+| `app/core.js` | Dates and every sum |
+| `app/data.js` | Saves on the phone and syncs with the Sheet |
+| `app/chalk.js`, `app/pictures.js` | The chalk brush and the drawings |
+| `app/app.js`, `app/style.css`, `app/art.js` | The screens and small icons |
+| `sw.js` | Opens without internet, and shows notifications. Raise its number with every new version |
 
-The letters are Anek Latin (SIL Open Font License). Screens are drawn with Preact and HTM.
+The letters are Rubik (SIL Open Font License). Screens are drawn with Preact and HTM.

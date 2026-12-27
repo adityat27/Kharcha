@@ -3,12 +3,14 @@
  * Your expenses live in this Sheet, in your own Google account. Nothing can be read or saved without your passcode.
  *
  * First time: reload the Sheet, then use the menu Kharcha > Set passcode.
+ * Updating from an earlier version: paste this over the old script, save, then Deploy > Manage deployments > pencil > New version > Deploy.
  * You can edit the Expenses tab by hand. The app picks your changes up the next time it opens.
  */
 var APP_URL = 'https://adityat27.github.io/Kharcha/';
-var VERSION = 1;
-var CATS = ['Swiggy', 'Food', 'Fuel', 'Travel', 'Stationery', 'Prints', 'Other'];
-var HEAD = ['Date', 'What', 'Category', 'Amount', 'Currency', 'Paid with', 'Id', 'Updated', 'Rev', 'Check'];
+var VERSION = 2;
+var CATS = ['Swiggy', 'Food', 'Fuel', 'Travel', 'Stationery', 'Prints', 'Entertainment'];
+var HEAD = ['Date', 'What', 'Category', 'Amount', 'Currency', 'Paid with', 'Id', 'Updated', 'Rev', 'Check', 'Owed'];
+var TABS = ['Expenses', 'Page 2']; // the second one is hidden, and is never part of the totals or the notifications
 
 /* ---------- menu ---------- */
 
@@ -23,7 +25,7 @@ function setPasscode() {
   if (pass.length < 6) { ui.alert('That is too short. Please use at least 6 letters or numbers.'); return; }
   var salt = Utilities.getUuid(), props = PropertiesService.getScriptProperties();
   props.setProperties({ sheet: SpreadsheetApp.getActive().getId(), salt: salt, pass: hash_(salt + pass), keys: '[]' }); // every phone has to sign in again
-  book_ = null; tab_('Expenses'); totals_(rows_().list); timers_();
+  book_ = null; rows_(); totals_(rows_().list); timers_();
   ui.alert('Passcode saved. Next: Deploy > New deployment, in the script editor.');
 }
 
@@ -72,44 +74,60 @@ function known_(key) {
 /* ---------- keeping the phone and the Sheet the same ---------- */
 
 function sync_(q) {
-  var props = PropertiesService.getScriptProperties(), all = rows_(), sheet = tab_('Expenses'), gone = gone_(), changed = all.edited, force = {}, add = [], drops = [], ops = Array.isArray(q.ops) ? q.ops.slice(0, 500) : [];
+  var props = PropertiesService.getScriptProperties(), all = rows_(), gone = gone_(), changed = all.edited, force = {}, add = [], drops = [], ops = Array.isArray(q.ops) ? q.ops.slice(0, 500) : [];
   ops.forEach(function (o) {
     if (!okOp_(o)) return;
     var was = all.byId[o.id], dead = gone.byId[o.id];
     if ((was && was.up > o.up) || (dead && dead.up >= o.up)) { force[o.id] = true; return; } // something newer is already here
-    changed = true; var rev = next_();
+    changed = true; var rev = next_(), page = was ? was.page : o.sec === true ? 1 : 0;
     if (o.del) {
-      if (was) { if (was.fresh) add = add.filter(function (r) { return r !== was; }); else drops.push(was.row); delete all.byId[o.id]; all.list = all.list.filter(function (r) { return r !== was; }); }
+      if (was) { if (was.fresh) add = add.filter(function (r) { return r !== was; }); else drops.push([was.page, was.row]); delete all.byId[o.id]; all.list = all.list.filter(function (r) { return r !== was; }); }
       if (dead) gone.sheet.getRange(dead.row, 2, 1, 2).setValues([[o.up, rev]]); else { gone.sheet.appendRow([o.id, o.up, rev]); dead = { row: gone.sheet.getLastRow() }; }
       dead.up = o.up; dead.rev = rev; gone.byId[o.id] = dead; return;
     }
-    var r = { id: o.id, d: o.d, name: String(o.name).slice(0, 60), cat: o.cat, amt: o.amt, cur: o.cur, pay: o.pay, up: o.up, rev: rev };
-    if (was) { r.row = was.row; r.fresh = was.fresh; if (was.fresh) add[add.indexOf(was)] = r; else sheet.getRange(r.row, 1, 1, HEAD.length).setValues([line_(r)]); all.list[all.list.indexOf(was)] = r; }
+    var r = { id: o.id, d: o.d, name: String(o.name).slice(0, 60), cat: cat_(o.cat), amt: o.amt, cur: o.cur, pay: o.pay, owed: owed_(o.owed, o.amt), page: page, up: o.up, rev: rev };
+    if (was) { r.row = was.row; r.fresh = was.fresh; if (was.fresh) add[add.indexOf(was)] = r; else tab_(TABS[page]).getRange(r.row, 1, 1, HEAD.length).setValues([line_(r)]); all.list[all.list.indexOf(was)] = r; }
     else { r.fresh = true; add.push(r); all.list.push(r); }
     all.byId[o.id] = r;
   });
-  if (add.length) sheet.getRange(sheet.getLastRow() + 1, 1, add.length, HEAD.length).setValues(add.map(line_));
-  drops.sort(function (a, b) { return b - a; }).forEach(function (n) { sheet.deleteRow(n); });
+  TABS.forEach(function (name, page) {
+    var mine = add.filter(function (r) { return r.page === page; }), s = tab_(name); if (mine.length) s.getRange(s.getLastRow() + 1, 1, mine.length, HEAD.length).setValues(mine.map(line_));
+  });
+  drops.sort(function (a, b) { return b[1] - a[1]; }).forEach(function (d) { tab_(TABS[d[0]]).deleteRow(d[1]); });
   save_(); if (changed) totals_(all.list);
 
   var set = JSON.parse(props.getProperty('settings') || '{"up":0}'), mine = q.set;
   if (mine && typeof mine.up === 'number' && mine.up > set.up) {
-    var learn = {}; Object.keys(mine.learn || {}).slice(-150).forEach(function (k) { if (k.length <= 40 && CATS.indexOf(mine.learn[k]) >= 0) learn[k] = mine.learn[k]; });
+    var learn = {}; Object.keys(mine.learn || {}).slice(-150).forEach(function (k) { if (k.length <= 40 && CATS.indexOf(cat_(mine.learn[k])) >= 0) learn[k] = cat_(mine.learn[k]); });
     set = { up: mine.up, pocket: Math.max(0, Math.floor(Number(mine.pocket) || 0)), learn: learn, tz: /^[\w+\-\/]{1,40}$/.test(mine.tz || '') ? mine.tz : 'Asia/Kolkata' };
     var text = JSON.stringify(set); if (text.length < 8500) props.setProperty('settings', text);
   }
   var since = Math.max(0, Number(q.since) || 0);
   return {
     ok: true, v: VERSION, rev: Number(props.getProperty('rev') || 0), count: all.list.length, set: set,
-    rows: all.list.filter(function (r) { return r.rev > since || force[r.id]; }).map(function (r) { return { id: r.id, d: r.d, name: r.name, cat: r.cat, amt: r.amt, cur: r.cur, pay: r.pay, up: r.up }; }),
+    rows: all.list.filter(function (r) { return r.rev > since || force[r.id]; }).map(function (r) { return { id: r.id, d: r.d, name: r.name, cat: r.cat, amt: r.amt, cur: r.cur, pay: r.pay, owed: r.owed, sec: r.page === 1, up: r.up }; }),
     gone: Object.keys(gone.byId).filter(function (id) { return since && gone.byId[id].rev > since || force[id]; })
   };
 }
 
 function okOp_(o) {
   return o && typeof o.id === 'string' && /^[\w-]{6,40}$/.test(o.id) && typeof o.up === 'number' && o.up > 0 && (o.del === true || (
-    /^20\d\d-\d\d-\d\d$/.test(o.d) && typeof o.name === 'string' && CATS.indexOf(o.cat) >= 0 && Math.floor(o.amt) === o.amt && o.amt > 0 && o.amt <= 1e10 &&
+    /^20\d\d-\d\d-\d\d$/.test(o.d) && typeof o.name === 'string' && CATS.indexOf(cat_(o.cat)) >= 0 && Math.floor(o.amt) === o.amt && o.amt > 0 && o.amt <= 1e10 &&
     (o.cur === 'INR' || o.cur === 'USD') && ['UPI', 'Cash', 'Apple Card'].indexOf(o.pay) >= 0));
+}
+
+/** Other became Entertainment in version 2. */
+function cat_(c) { return c === 'Other' ? 'Entertainment' : c; }
+
+/** Who owes you: up to five friends, each with an amount and whether they have paid. Together never more than the expense. */
+function owed_(list, most) {
+  var left = most; return (Array.isArray(list) ? list.slice(0, 5) : []).map(function (o) { return { who: String(o && o.who || '').replace(/[,()\d|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 16), amt: Math.floor(Number(o && o.amt)) || 0, paid: !!(o && o.paid) }; })
+    .filter(function (o) { if (!o.who || o.amt <= 0 || o.amt > left) return false; left -= o.amt; return true; });
+}
+/** In the Sheet it reads: Rohan 133, Sara 133 (paid) */
+function owedText_(list) { return list.map(function (o) { return o.who + ' ' + o.amt / 100 + (o.paid ? ' (paid)' : ''); }).join(', '); }
+function owedRead_(t, most) {
+  return owed_(String(t).split(',').map(function (x) { var m = x.trim().match(/^(.+?)\s+₹?\$?(\d+(?:\.\d+)?)\s*(\(?paid\)?)?$/i); return m ? { who: m[1], amt: Math.round(Number(m[2]) * 100), paid: !!m[3] } : null; }), most);
 }
 
 /* ---------- the Sheet itself ---------- */
@@ -120,9 +138,9 @@ function open_() { if (!book_) { var id = PropertiesService.getScriptProperties(
 function tab_(name) {
   var ss = open_(), s = ss.getSheetByName(name); if (s) return s;
   s = ss.insertSheet(name);
-  if (name === 'Expenses') {
+  if (TABS.indexOf(name) >= 0) {
     s.getRange(1, 1, 1, HEAD.length).setValues([HEAD]).setFontWeight('bold'); s.setFrozenRows(1);
-    s.getRange('A2:C').setNumberFormat('@'); s.getRange('D2:D').setNumberFormat('#,##0.00'); s.getRange('E2:G').setNumberFormat('@'); s.setColumnWidth(2, 220); s.hideColumns(7, 4);
+    s.getRange('A2:C').setNumberFormat('@'); s.getRange('D2:D').setNumberFormat('#,##0.00'); s.getRange('E2:G').setNumberFormat('@'); s.getRange('K2:K').setNumberFormat('@'); s.setColumnWidth(2, 220); s.hideColumns(7, 4); if (name !== 'Expenses') s.hideSheet();
   }
   if (name === 'Deleted') { s.getRange(1, 1, 1, 3).setValues([['Id', 'Updated', 'Rev']]); s.getRange('A2:A').setNumberFormat('@'); s.hideSheet(); }
   return s;
@@ -134,26 +152,31 @@ function save_() { if (rev_ !== null) PropertiesService.getScriptProperties().se
 
 /** Words that start like a formula are kept as plain words. */
 function plain_(t) { return /^[=+\-@']/.test(t) ? "'" + t : t; }
-function check_(r) { return [r.d, r.name, r.cat, r.amt, r.cur, r.pay].join('|'); }
-function line_(r) { return [r.d, plain_(r.name), r.cat, r.amt / 100, r.cur, r.pay, r.id, r.up, r.rev, plain_(check_(r))]; }
+function check_(r) { return [r.d, r.name, r.cat, r.amt, r.cur, r.pay].concat(r.owed.length ? [owedText_(r.owed)] : []).join('|'); }
+function line_(r) { return [r.d, plain_(r.name), r.cat, r.amt / 100, r.cur, r.pay, r.id, r.up, r.rev, plain_(check_(r)), owedText_(r.owed)]; }
 
 /** Reads every expense. A row typed or changed by hand gets an id and counts as new. */
 function rows_() {
-  var s = tab_('Expenses'), n = s.getLastRow() - 1, out = { list: [], byId: {}, edited: false }; if (n < 1) return out;
+  var out = { list: [], byId: {}, edited: false }; TABS.forEach(function (name, page) { read_(tab_(name), page, out); });
+  if (out.edited) save_();
+  return out;
+}
+function read_(s, page, out) {
+  var n = s.getLastRow() - 1; if (s.getRange(1, HEAD.length).getValues()[0][0] !== 'Owed') { s.getRange(1, 1, 1, HEAD.length).setValues([HEAD]).setFontWeight('bold'); s.getRange('K2:K').setNumberFormat('@'); } // a Sheet from version 1
+  if (n < 1) return;
   var tz = open_().getSpreadsheetTimeZone(), vals = s.getRange(2, 1, n, HEAD.length).getValues();
   vals.forEach(function (v, i) {
     var d = Object.prototype.toString.call(v[0]) === '[object Date]' ? Utilities.formatDate(v[0], tz, 'yyyy-MM-dd') : day_(String(v[0]).trim()), amt = Math.round((typeof v[3] === 'number' ? v[3] : parseFloat(String(v[3]).replace(/[^\d.]/g, ''))) * 100);
     if (!d || !(amt > 0)) return; // not finished yet
-    var cur = /usd|\$|dollar/i.test(String(v[4])) ? 'USD' : 'INR', cat = CATS.filter(function (c) { return c.toLowerCase() === String(v[2]).trim().toLowerCase(); })[0] || 'Other';
-    var r = { row: i + 2, d: d, name: String(v[1]).trim().slice(0, 60) || 'Expense', cat: cat, amt: amt, cur: cur, pay: cur === 'USD' ? 'Apple Card' : /cash/i.test(String(v[5])) ? 'Cash' : 'UPI', id: String(v[6]), up: Number(v[7]) || 0, rev: Number(v[8]) || 0 };
+    var cur = /usd|\$|dollar/i.test(String(v[4])) ? 'USD' : 'INR', cat = CATS.filter(function (c) { return c.toLowerCase() === String(v[2]).trim().toLowerCase(); })[0] || 'Entertainment';
+    var r = { row: i + 2, page: page, d: d, name: String(v[1]).trim().slice(0, 60) || 'Expense', cat: cat, amt: amt, cur: cur, pay: cur === 'USD' ? 'Apple Card' : /cash/i.test(String(v[5])) ? 'Cash' : 'UPI', owed: owedRead_(v[10], amt), id: String(v[6]), up: Number(v[7]) || 0, rev: Number(v[8]) || 0 };
     if (!r.id || out.byId[r.id] || String(v[9]) !== check_(r)) { // written by hand, copied, or changed by hand
+      var renamed = r.id && !out.byId[r.id] && String(v[2]) === 'Other' && String(v[9]) === [r.d, r.name, 'Other', r.amt, r.cur, r.pay].join('|'); // only its category got a new name
       if (!r.id || out.byId[r.id]) r.id = 'sheet-' + Utilities.getUuid().slice(0, 18);
-      r.up = Date.now(); r.rev = next_(); s.getRange(r.row, 1, 1, HEAD.length).setValues([line_(r)]); out.edited = true;
+      if (!renamed) r.up = Date.now(); r.rev = next_(); s.getRange(r.row, 1, 1, HEAD.length).setValues([line_(r)]); out.edited = true;
     }
     out.byId[r.id] = r; out.list.push(r);
   });
-  if (out.edited) save_();
-  return out;
 }
 
 /** 2027-01-15, 15/1/2027 and 15-1-27 all work when typing by hand. */
@@ -176,7 +199,8 @@ function plus_(d, n) { return new Date(new Date(d + 'T00:00:00Z').getTime() + n 
 function totals_(list) {
   var months = {}, weeks = {};
   list.forEach(function (r) {
-    var k = r.d.slice(0, 7), m = months[k] = months[k] || { a: 0, b: 0, cash: 0, usd: 0, cat: {} };
+    if (r.page) return;
+    r = mine_(r); var k = r.d.slice(0, 7), m = months[k] = months[k] || { a: 0, b: 0, cash: 0, usd: 0, cat: {} };
     if (r.cur === 'USD') { m.usd += r.amt; return; }
     m[Number(r.d.slice(8)) <= 15 ? 'a' : 'b'] += r.amt; m.cat[r.cat] = (m.cat[r.cat] || 0) + r.amt; if (r.pay === 'Cash') m.cash += r.amt;
     var w = monday_(r.d), x = weeks[w] = weeks[w] || { all: 0, cash: 0 }; x.all += r.amt; if (r.pay === 'Cash') x.cash += r.amt;
@@ -186,6 +210,9 @@ function totals_(list) {
   }));
   table_('Weeks', ['Monday', 'Sunday', 'Total', 'UPI', 'Cash'], Object.keys(weeks).sort().reverse().map(function (k) { var w = weeks[k]; return [k, plus_(k, 6), w.all / 100, (w.all - w.cash) / 100, w.cash / 100]; }));
 }
+
+/** What an expense really cost: the amount, less what friends have paid back. */
+function mine_(r) { var back = 0; r.owed.forEach(function (o) { if (o.paid) back += o.amt; }); return { d: r.d, cat: r.cat, cur: r.cur, pay: r.pay, amt: r.amt - back }; }
 
 function table_(name, head, rows) {
   var s = open_().getSheetByName(name) || open_().insertSheet(name); s.clearContents(); s.getRange('A2:B').setNumberFormat('@'); if (name === 'Totals') s.getRange('B2:B').setNumberFormat('#,##0.00');
@@ -232,10 +259,10 @@ function everyHour() {
   var tz = JSON.parse(props.getProperty('settings') || '{}').tz || 'Asia/Kolkata', now = new Date(), hour = Number(Utilities.formatDate(now, tz, 'H')), today = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
   if (hour !== 9 && hour !== 21) return;
   var stamp = today + ' ' + hour; if (props.getProperty('told') === stamp) return; props.setProperty('told', stamp);
-  var list = rows_().list;
+  var list = rows_().list.filter(function (r) { return !r.page; }).map(mine_);
   if (hour === 21) {
     if (list.some(function (r) { return r.d === today; })) return;
-    var say = [['Spent anything today?', 'Nothing is written down yet. It takes ten seconds.'], ['Today is still empty', 'Even a ₹10 chai counts. Add it before you forget.'], ['Quick one before bed', 'What did you spend today? Type it like “swiggy 240”.']][Number(today.slice(8)) % 3];
+    var say = [['Spent anything today?', 'Nothing is written down yet. It takes ten seconds.'], ['Today is still empty', 'Even a ₹10 chai counts. Add it before you forget.'], ['Quick one before bed', 'What did you spend today? Two taps and an amount.']][Number(today.slice(8)) % 3];
     tell_(say[0], say[1], 'night'); return;
   }
   var last = plus_(today, -1), first = today.slice(8) === '01', name = MONTHS[Number(last.slice(5, 7)) - 1], jobs = [];

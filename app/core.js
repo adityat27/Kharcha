@@ -2,11 +2,12 @@
    Amounts are whole paise (or cents), so 0.1 + 0.2 can never go wrong. Dates are text like 2027-01-15. */
 (function (root) {
 'use strict';
-const CATS = ['Swiggy', 'Food', 'Fuel', 'Travel', 'Stationery', 'Prints', 'Other'];
+const CATS = ['Swiggy', 'Food', 'Fuel', 'Travel', 'Stationery', 'Prints', 'Entertainment'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const words = (s) => new RegExp('\\b(?:' + s.trim().split(/\s+/).join('|').replace(/_/g, '\\s*') + ')(?:s|es)?\\b', 'i');
 const WORDS = [
+  ['Entertainment', words('movie film cinema pvr inox netflix spotify hotstar prime youtube concert gig show game gaming bowling party club event ticket')],
   ['Swiggy', words('swiggy zomato eatsure')],
   ['Prints', words('print printout print_out printing xerox photocopy photocopie binding spiral lamination')],
   ['Stationery', words('stationery stationary pen pencil notebook note_book book register sheet file folder eraser rubber marker highlighter stapler ruler calculator journal textbook graph paper glue sketch_pen')],
@@ -70,7 +71,7 @@ function readDate(s, today) { // finds a date in the words, and gives back the r
 }
 function guess(name, learned) {
   const key = name.toLowerCase().trim(); if (learned && learned[key] && CATS.includes(learned[key])) return learned[key];
-  const hit = WORDS.find((w) => w[1].test(name)); return hit ? hit[0] : 'Other';
+  const hit = WORDS.find((w) => w[1].test(name)); return hit ? hit[0] : 'Entertainment';
 }
 function parse(raw, today, learned) {
   let s = ' ' + String(raw).slice(0, 200) + ' ';
@@ -86,7 +87,7 @@ function parse(raw, today, learned) {
   if (!best) return null;
   const amt = Math.round(best.v * 100); if (!(amt > 0) || amt > 1e10) return null;
   let name = (s.slice(0, best.at) + ' ' + s.slice(best.at + best.len)).replace(/₹|\$/g, ' ').replace(/\s+/g, ' ').replace(/^[\s,.:;=-]+|[\s,.:;=-]+$/g, '').replace(/^(?:spent|paid|bought|gave)\s+/i, '').replace(/^(?:for|on|at)\s+|\s+(?:for|on|at)$/gi, '').trim().slice(0, 60);
-  const cat = name ? guess(name, learned) : 'Other';
+  const cat = name ? guess(name, learned) : 'Entertainment';
   name = name ? name[0].toUpperCase() + name.slice(1) : 'Expense';
   return { d: when.d, said: when.said, name, cat, amt, cur: dollars ? 'USD' : 'INR', pay: dollars ? 'Apple Card' : cash ? 'Cash' : 'UPI' };
 }
@@ -122,7 +123,7 @@ function title(p) {
 }
 
 /* ---------- the analyst ---------- */
-const NOUN = { Swiggy: 'Swiggy order', Food: 'food stop', Fuel: 'fill-up', Travel: 'paid ride', Stationery: 'stationery buy', Prints: 'print run', Other: 'small extra' };
+const NOUN = { Swiggy: 'Swiggy order', Food: 'food stop', Fuel: 'fill-up', Travel: 'paid ride', Stationery: 'stationery buy', Prints: 'print run', Entertainment: 'outing' };
 function analyse(entries, today, pocket) {
   const all = rupees(entries), m = monthOf(today), day = dayOf(today), now = between(all, m + '-01', today), total = sum(now), prev = addMonths(m, -1), pd = Math.min(day, daysIn(prev));
   const first = all.reduce((a, e) => (e.d < a ? e.d : a), '9999'), compare = first <= prev + '-03' && now.length > 0; // only when last month was really tracked
