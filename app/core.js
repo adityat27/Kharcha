@@ -7,13 +7,13 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const words = (s) => new RegExp('\\b(?:' + s.trim().split(/\s+/).join('|').replace(/_/g, '\\s*') + ')(?:s|es)?\\b', 'i');
 const WORDS = [
-  ['Entertainment', words('movie film cinema pvr inox netflix spotify hotstar prime youtube concert gig show game gaming bowling party club event ticket')],
   ['Swiggy', words('swiggy zomato eatsure')],
   ['Prints', words('print printout print_out printing xerox photocopy photocopie binding spiral lamination')],
   ['Stationery', words('stationery stationary pen pencil notebook note_book book register sheet file folder eraser rubber marker highlighter stapler ruler calculator journal textbook graph paper glue sketch_pen')],
   ['Fuel', words('petrol diesel fuel cng gas')],
   ['Travel', words('auto bus metro uber ola cab taxi train rapido rickshaw flight parking toll fastag irctc travel local lift')],
-  ['Food', words('food canteen mess tiffin lunch dinner breakfast brunch chai tea coffee snack maggi dosa idli vada vadapav vada_pav samosa pizza burger biryani juice cafe restaurant mcdonald mcd domino kfc starbucks subway momo paneer thali sandwich ice_cream icecream water chips cake pasta noodle fries shake milk egg fruit grocery grocerie blinkit zepto instamart bigbasket dmart frankie paratha roti chinese')]
+  ['Food', words('food canteen mess tiffin lunch dinner breakfast brunch chai tea coffee snack maggi dosa idli vada vadapav vada_pav samosa pizza burger biryani juice cafe restaurant mcdonald mcd domino kfc starbucks subway momo paneer thali sandwich ice_cream icecream water chips cake pasta noodle fries shake milk egg fruit grocery grocerie blinkit zepto instamart bigbasket dmart frankie paratha roti chinese')],
+  ['Entertainment', words('movie film cinema pvr inox netflix spotify hotstar prime youtube concert gig show game gaming bowling party club event ticket')]
 ];
 
 /* ---------- dates ---------- */
