@@ -1,6 +1,6 @@
 // Lets Kharcha open quickly and without internet. It always asks for a newer version first.
 // Your expenses go straight to Google and are never stored here.
-const CACHE = 'kharcha-1';
+const CACHE = 'kharcha-2';
 const FILES = ['./', 'index.html', 'style.css', 'config.js', 'core.js', 'art.js', 'store.js', 'app.js', 'manifest.webmanifest', 'vendor/preact-htm.js', 'fonts/anek-latin.woff2', 'fonts/anek-latin-ext.woff2', 'icons/icon-192.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((n) => n.startsWith('kharcha-') && n !== CACHE).map((n) => caches.delete(n)))).then(() => self.clients.claim())));
