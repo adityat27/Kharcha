@@ -1,6 +1,6 @@
 # Kharcha
 
-A monthly expense tracker for one person, drawn in chalk. Totals for the week, the 1st to 15th and the month, a look back at every month, who owes you, and Apple Card kept apart in dollars.
+A monthly expense tracker for one person, drawn in chalk. Totals for the week, the 1st to 15th and the month, a calendar and a look back at every month, search, things that repeat every month, who owes you, and Apple Card kept apart in dollars.
 
 - **The app** is the files in this folder, served by GitHub Pages. No build step.
 - **The data** lives in a private Google Sheet. `google/Code.gs` is the script behind it.
@@ -13,6 +13,7 @@ A monthly expense tracker for one person, drawn in chalk. Totals for the week, t
 | `config.js` | The link to the Google script |
 | `app/core.js` | Dates and every sum |
 | `app/data.js` | Saves on the phone and syncs with the Sheet |
+| `app/first.js`, `app/rupee.png` | Keeps the ₹ in place while the app opens |
 | `app/chalk.js`, `app/pictures.js` | The chalk brush and the drawings |
 | `app/app.js`, `app/style.css`, `app/art.js` | The screens and small icons |
 | `sw.js` | Opens without internet, and shows notifications. Raise its number with every new version |

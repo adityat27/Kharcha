@@ -14,7 +14,8 @@ const ART = {
   Travel: { a: box(12, 8, 76, 74, 14) + box(19, 76, 16, 18, 5) + box(65, 76, 16, 18, 5), c: box(22, 20, 56, 30, 6) + dot(29, 66, 6) + dot(71, 66, 6) },
   Stationery: { a: 'M64 8L92 36L36 92L4 96L8 64Z', k: 'M54 20L80 46' },
   Prints: { a: 'M20 5H62L84 27V95H20Z', k: 'M36 44H68M36 60H68M36 76H56' },
-  Entertainment: { a: 'M6 24H94V42A9 9 0 0 0 94 60V78H6V60A9 9 0 0 0 6 42Z', k: 'M62 34V68' }
+  Entertainment: { a: 'M6 24H94V42A9 9 0 0 0 94 60V78H6V60A9 9 0 0 0 6 42Z', k: 'M62 34V68' },
+  Others: { a: dot(19, 50, 12) + dot(50, 50, 12) + dot(81, 50, 12) }
 };
 window.Art = {
   ART, DEEP, hue: (light) => (light ? { ...HUE, Entertainment: '#e6e6e6' } : HUE), tone: (light) => (light ? { ...TONE, Entertainment: '#c9c9c9' } : TONE),

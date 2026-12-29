@@ -7,8 +7,8 @@
  * You can edit the Expenses tab by hand. The app picks your changes up the next time it opens.
  */
 var APP_URL = 'https://adityat27.github.io/Kharcha/';
-var VERSION = 2;
-var CATS = ['Swiggy', 'Food', 'Fuel', 'Travel', 'Stationery', 'Prints', 'Entertainment'];
+var VERSION = 3;
+var CATS = ['Swiggy', 'Food', 'Fuel', 'Travel', 'Stationery', 'Prints', 'Entertainment', 'Others'];
 var HEAD = ['Date', 'What', 'Category', 'Amount', 'Currency', 'Paid with', 'Id', 'Updated', 'Rev', 'Check', 'Owed'];
 var TABS = ['Expenses', 'Page 2']; // the second one is hidden, and is never part of the totals or the notifications
 
@@ -36,8 +36,8 @@ function refreshTotals() { totals_(rows_().list); }
 function doGet() { return ContentService.createTextOutput('Kharcha is running.'); }
 
 function doPost(e) {
-  var out;
-  try { out = answer_(JSON.parse(e.postData.contents)); } catch (err) { console.error(err); out = { error: 'server' }; }
+  var out, q = null;
+  try { q = JSON.parse(e.postData.contents); if (q && q.a === 'say') return ContentService.createTextOutput(say_(q)); out = answer_(q); } catch (err) { console.error(err); if (q && q.a === 'say') return ContentService.createTextOutput('Something went wrong. Open Kharcha to see if it was saved.'); out = { error: 'server' }; }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
 
@@ -46,6 +46,7 @@ function answer_(q) {
   if (q.a === 'login') return login_(q);
   if (!known_(q.key)) return { error: 'key' };
   if (q.a === 'push') return subscribe_(q);
+  if (q.a === 'sayKey') { var k = Utilities.getUuid().replace(/-/g, ''); PropertiesService.getScriptProperties().setProperty('sayKey', hash_(k)); return { ok: true, sayKey: k }; } // a new one replaces the old
   if (q.a !== 'sync') return { error: 'bad_request' };
   var lock = LockService.getScriptLock(); if (!lock.tryLock(15000)) return { error: 'busy' };
   try { return sync_(q); } finally { lock.releaseLock(); }
@@ -98,10 +99,12 @@ function sync_(q) {
 
   var set = JSON.parse(props.getProperty('settings') || '{"up":0}'), mine = q.set;
   if (mine && typeof mine.up === 'number' && mine.up > set.up) {
-    var learn = {}; Object.keys(mine.learn || {}).slice(-150).forEach(function (k) { if (k.length <= 40 && CATS.indexOf(cat_(mine.learn[k])) >= 0) learn[k] = cat_(mine.learn[k]); });
-    set = { up: mine.up, pocket: Math.max(0, Math.floor(Number(mine.pocket) || 0)), learn: learn, tz: /^[\w+\-\/]{1,40}$/.test(mine.tz || '') ? mine.tz : 'Asia/Kolkata' };
+    var learn = {}; Object.keys(mine.learn || {}).slice(-120).forEach(function (k) { if (k.length <= 40 && CATS.indexOf(cat_(mine.learn[k])) >= 0) learn[k] = cat_(mine.learn[k]); });
+    set = { up: mine.up, pocket: Math.max(0, Math.floor(Number(mine.pocket) || 0)), prints: mine.prints === undefined ? !!set.prints : !!mine.prints, learn: learn, tz: /^[\w+\-\/]{1,40}$/.test(mine.tz || '') ? mine.tz : 'Asia/Kolkata' };
     var text = JSON.stringify(set); if (text.length < 8500) props.setProperty('settings', text);
+    if (Array.isArray(mine.repeats)) { var reps = JSON.stringify(mine.repeats.map(repeat_).filter(Boolean).slice(0, 40)); if (text_(reps).length < 9000) props.setProperty('repeats', reps); }
   }
+  set.prints = !!set.prints; set.repeats = JSON.parse(props.getProperty('repeats') || '[]');
   var since = Math.max(0, Number(q.since) || 0);
   return {
     ok: true, v: VERSION, rev: Number(props.getProperty('rev') || 0), count: all.list.length, set: set,
@@ -116,12 +119,19 @@ function okOp_(o) {
     (o.cur === 'INR' || o.cur === 'USD') && ['UPI', 'Cash', 'Apple Card'].indexOf(o.pay) >= 0));
 }
 
+/** Something that adds itself every month: its day, and the last month it was added in. */
+function repeat_(r) {
+  if (!r || !/^[\w-]{1,20}$/.test(r.id) || !(Math.floor(r.amt) === r.amt && r.amt > 0 && r.amt <= 1e10) || !(r.day >= 1 && r.day <= 31) || !/^20\d\d-\d\d$/.test(r.last)) return null;
+  var out = { id: String(r.id), name: String(r.name || '').slice(0, 40), cat: CATS.indexOf(r.cat) >= 0 ? r.cat : 'Others', amt: r.amt, cur: r.cur === 'USD' ? 'USD' : 'INR', pay: r.cur === 'USD' ? 'Apple Card' : r.pay === 'Cash' ? 'Cash' : 'UPI', day: Math.floor(r.day), last: r.last };
+  if (/^20\d\d-\d\d$/.test(r.from || '')) out.from = r.from; return out;
+}
+
 /** Other became Entertainment in version 2. */
 function cat_(c) { return c === 'Other' ? 'Entertainment' : c; }
 
-/** Who owes you: up to five friends, each with an amount and whether they have paid. Together never more than the expense. */
+/** Who owes you: up to ten lines (a friend who paid a part has two), each with an amount and whether they have paid. Together never more than the expense. */
 function owed_(list, most) {
-  var left = most; return (Array.isArray(list) ? list.slice(0, 5) : []).map(function (o) { return { who: String(o && o.who || '').replace(/[,()\d|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 16), amt: Math.floor(Number(o && o.amt)) || 0, paid: !!(o && o.paid) }; })
+  var left = most; return (Array.isArray(list) ? list.slice(0, 10) : []).map(function (o) { return { who: String(o && o.who || '').replace(/[,()\d|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 16), amt: Math.floor(Number(o && o.amt)) || 0, paid: !!(o && o.paid) }; })
     .filter(function (o) { if (!o.who || o.amt <= 0 || o.amt > left) return false; left -= o.amt; return true; });
 }
 /** In the Sheet it reads: Rohan 133, Sara 133 (paid) */
@@ -129,6 +139,167 @@ function owedText_(list) { return list.map(function (o) { return o.who + ' ' + o
 function owedRead_(t, most) {
   return owed_(String(t).split(',').map(function (x) { var m = x.trim().match(/^(.+?)\s+₹?\$?(\d+(?:\.\d+)?)\s*(\(?paid\)?)?$/i); return m ? { who: m[1], amt: Math.round(Number(m[2]) * 100), paid: !!m[3] } : null; }), most);
 }
+
+/* ---------- the Action button ---------- */
+
+/** The iPhone's Action button sends what you said here. Its key can only add, and undo what it just added. It can never read anything. */
+function say_(q) {
+  var props = PropertiesService.getScriptProperties(); if (!props.getProperty('sayKey') || typeof q.key !== 'string' || hash_(q.key.trim()) !== props.getProperty('sayKey')) return 'This shortcut needs a new key. Nothing was saved.';
+  var lock = LockService.getScriptLock(); if (!lock.tryLock(15000)) return 'Busy right now. Try again in a moment. Nothing was saved.';
+  try {
+    var text = String(q.text || '').slice(0, 4000), set = JSON.parse(props.getProperty('settings') || '{}'), today = Utilities.formatDate(new Date(), set.tz || 'Asia/Kolkata', 'yyyy-MM-dd'), up = Date.now();
+    if (/^\W*undo\b/i.test(text)) {
+      var was = JSON.parse(props.getProperty('said') || 'null'); if (!was || up - was.at > 864e5) return 'Nothing to undo.';
+      sync_({ ops: was.ids.map(function (id) { return { id: id, up: up, del: true }; }), since: 1e15 }); props.deleteProperty('said'); return 'Removed ' + was.what + '.';
+    }
+    var ops = [], out = [], names = [], all = rows_(), gone = gone_(), kept = /^\s*20\d\d-\d\d-\d\dT[\d:.+Z-]+\s*\|/m.test(text); // what was said with no internet comes later, one line each, with its own time
+    (kept ? text.split('\n') : [text]).forEach(function (line) {
+      if (!line.trim()) return; var m = line.match(/^\s*((20\d\d-\d\d-\d\d)T[\d:.+Z-]+)\s*\|(.*)$/), id = 'say-' + (m ? m[1].replace(/\D/g, '').slice(0, 20) : Utilities.getUuid().slice(0, 18)), r = Reader_.read(m ? m[3] : line, m ? m[2] : today, set.learn);
+      if (r.ask) { out.push(r.ask); return; }
+      r.items.forEach(function (e, i) {
+        var one = id + '-' + i; if (all.byId[one] || gone.byId[one]) return; // sent twice
+        ops.push({ id: one, d: e.d, name: e.name, cat: e.cat, amt: e.amt, cur: e.cur, pay: e.pay, owed: [], up: up }); var what = e.name + ' ' + (e.cur === 'USD' ? '$' + (e.amt / 100).toFixed(2) : e.amt % 100 ? '₹' + (e.amt / 100).toFixed(2) : rs_(e.amt)); names.push(what);
+        out.push(what + '\n' + [e.cat === e.name ? '' : e.cat, e.pay, e.d === today ? '' : e.d === plus_(today, -1) ? 'yesterday' : Number(e.d.slice(8)) + ' ' + MONTHS[Number(e.d.slice(5, 7)) - 1].slice(0, 3)].filter(Boolean).join(', '));
+      });
+    });
+    if (ops.length) { sync_({ ops: ops, since: 1e15 }); props.setProperty('said', JSON.stringify({ at: up, ids: ops.map(function (o) { return o.id; }), what: names.join(' and ') })); }
+    return out.join('\n') || 'Already saved.';
+  } finally { lock.releaseLock(); }
+}
+
+/* READER: made from app/core.js, so the app and the button read words the same way */
+var Reader_ = (function () {
+const CATS = ['Swiggy', 'Food', 'Fuel', 'Travel', 'Stationery', 'Prints', 'Entertainment', 'Others'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const words = (s) => new RegExp('\\b(?:' + s.trim().split(/\s+/).join('|').replace(/_/g, '\\s*') + ')(?:s|es)?\\b', 'i');
+const WORDS = [
+  ['Swiggy', words('swiggy zomato eatsure')],
+  ['Prints', words('print printout print_out printing xerox photocopy photocopie binding spiral lamination')],
+  ['Stationery', words('birthday_card greeting_card stationery stationary pen pencil notebook note_book book register sheet file folder eraser rubber marker highlighter stapler ruler calculator journal textbook graph paper glue sketch_pen')],
+  ['Fuel', words('petrol diesel fuel cng gas')],
+  ['Travel', words('metro_card auto bus metro uber ola cab taxi train rapido rickshaw flight parking toll fastag irctc travel local lift')],
+  ['Food', words('food canteen mess tiffin lunch dinner breakfast brunch chai tea coffee snack maggi dosa idli vada vadapav vada_pav samosa pizza burger biryani juice cafe restaurant mcdonald mcd domino kfc starbucks subway momo paneer thali sandwich ice_cream icecream water chips cake pasta noodle fries shake milk egg fruit bread butter apple banana mango grocery grocerie blinkit zepto instamart bigbasket dmart frankie paratha roti chinese')],
+  ['Entertainment', words('movie film cinema pvr inox netflix spotify hotstar prime youtube concert gig show game gaming bowling party club event ticket')]
+];
+
+/* ---------- dates ---------- */
+const p2 = (n) => String(n).padStart(2, '0');
+const iso = (y, m, d) => y + '-' + p2(m) + '-' + p2(d);
+const of = (d) => iso(d.getFullYear(), d.getMonth() + 1, d.getDate());          // the phone's own date
+const utc = (s) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
+const from = (ms) => new Date(ms).toISOString().slice(0, 10);
+const addDays = (s, n) => from(utc(s) + n * 864e5);
+const weekday = (s) => new Date(utc(s)).getUTCDay();
+const monday = (s) => addDays(s, -((weekday(s) + 6) % 7));
+const monthOf = (s) => s.slice(0, 7);
+const dayOf = (s) => +s.slice(8, 10);
+const daysIn = (m) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate();
+const addMonths = (m, n) => { const d = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1 + n, 1)); return d.getUTCFullYear() + '-' + p2(d.getUTCMonth() + 1); };
+const monthName = (m) => MONTHS[+m.slice(5, 7) - 1];
+const dayName = (s) => DAYS[weekday(s)] + ' ' + dayOf(s);
+const shortDate = (s) => dayOf(s) + ' ' + monthName(s).slice(0, 3);
+const okDate = (s) => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) && !isNaN(utc(s)) && from(utc(s)) === s;
+
+/* ---------- money ---------- */
+const group = (n) => n.toLocaleString('en-IN');
+const rs = (paise) => (paise < 0 ? '−' : '') + '₹' + group(Math.round(Math.abs(paise) / 100));
+const rsFull = (paise) => (paise % 100 ? (paise < 0 ? '−' : '') + '₹' + (Math.abs(paise) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 }) : rs(paise));
+const usd = (cents) => '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const money = (e) => (e.cur === 'USD' ? usd(e.amt) : rsFull(e.amt));
+
+/* ---------- reading "petrol 500 cash yesterday" ---------- */
+function calc(text) { // 450+120*2, left to right with × and ÷ first
+  const t = text.replace(/\s+/g, '').replace(/[x×]/gi, '*').replace(/÷/g, '/').match(/\d+(?:\.\d+)?|[-+*/]/g); if (!t) return NaN;
+  const sums = [[1, +t[0]]];
+  for (let i = 1; i < t.length; i += 2) {
+    const n = +t[i + 1], last = sums[sums.length - 1];
+    if (t[i] === '*') last[1] *= n; else if (t[i] === '/') last[1] /= n; else sums.push([t[i] === '-' ? -1 : 1, n]);
+  }
+  return sums.reduce((a, s) => a + s[0] * s[1], 0);
+}
+const MON = MONTHS.map((m) => m.slice(0, 3).toLowerCase());
+function readDate(s, today) { // finds a date in the words, and gives back the rest
+  let d = null, m;
+  const take = (re, fn) => { if (d) return; m = s.match(re); if (!m) return; const v = fn(m); if (v) { d = v; s = s.replace(m[0], ' '); } };
+  const past = (month, day) => { // the most recent 12 January, never a future one
+    let y = +today.slice(0, 4); if (day < 1 || day > 31) return null;
+    if (iso(y, month, day) > today) y--;
+    const v = iso(y, month, day); return okDate(v) ? v : null;
+  };
+  take(/\bday before yesterday\b/i, () => addDays(today, -2));
+  take(/\b(?:yesterday|yday|kal)\b/i, () => addDays(today, -1));
+  take(/\btoday\b/i, () => today);
+  take(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/i, (x) => past(MON.indexOf(x[2].toLowerCase()) + 1, +x[1]));
+  take(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?\b(?!\s*[-+*/x×÷]?\s*\d)/i, (x) => past(MON.indexOf(x[1].toLowerCase()) + 1, +x[2]));
+  take(/\b(?:on\s+)?(\d{1,2})(?:st|nd|rd|th)\b/i, (x) => { let mo = monthOf(today); if (iso(+mo.slice(0, 4), +mo.slice(5), +x[1]) > today) mo = addMonths(mo, -1); const v = mo + '-' + p2(+x[1]); return okDate(v) ? v : null; });
+  take(/\b(?:on\s+|last\s+)?(sun|mon|tues|wednes|thurs|fri|satur)day\b/i, (x) => { const w = DAYS.findIndex((n) => n.toLowerCase() === x[1].toLowerCase() + 'day'); return addDays(today, -(((weekday(today) - w + 7) % 7) || 7)); });
+  return { d: d || today, rest: s, said: !!d };
+}
+function guess(name, learned) {
+  const key = name.toLowerCase().trim(); if (learned && learned[key] && CATS.includes(learned[key])) return learned[key];
+  const hit = WORDS.find((w) => w[1].test(name)); return hit ? hit[0] : 'Others';
+}
+function parse(raw, today, learned) {
+  let s = ' ' + String(raw).slice(0, 200) + ' ';
+  s = s.replace(/\/-/g, ' ').replace(/(\d),(?=\d)/g, '$1').replace(/(\d+(?:\.\d+)?)\s*k\b/gi, (_, n) => String(Math.round(n * 1000)));
+  const when = readDate(s, today); s = when.rest;
+  s = s.replace(/(\d+(?:\.\d+)?)\s*(?:dollars?|\$)\s*(?:and\s+)?(\d{1,2})\s*cents?\b/gi, (_, a, b) => a + '.' + p2(b) + ' dollars').replace(/(?<![\d.])(\d{1,2})\s*cents?\b/gi, (_, a) => '0.' + p2(a) + ' dollars').replace(/\bbucks?\b/gi, ' ');
+  // "card" is the Apple Card after a price, or after on, by or with. A metro card or a birthday card is something you bought
+  s = s.replace(/\b(?:(?:on|by|with|via|using)\s+)?(?:my\s+|the\s+)?apple\s*(?:card|pay)\b|\b(?:on|by|with|via|using)\s+(?:my\s+|the\s+)?card\b/gi, ' applecard ').replace(/((?:^|\s)(?:₹|\$)?\d+(?:\.\d+)?\s*(?:dollars?|usd|rs\.?|rupees?)?)\s+card\b/gi, '$1 applecard ');
+  const dollars = /\$|\busd\b|\bdollars?\b|\bapplecard\b/i.test(s), cash = /\bcash\b/i.test(s), torn = /\bapplecard\b/i.test(s) && /₹|\brs\b|\brupees?\b/i.test(s);
+  s = s.replace(/\bapplecard\b|\busd\b|\bdollars?\b|\b(?:in |by |paid )?(?:cash|upi|gpay|phonepe|paytm)\b/gi, ' ');
+  // numbers standing on their own, with any sum joined to them. If there are several, the biggest is the amount: "2 coffee 80"
+  const re = /(?:₹|\$|\brs\.?|\binr)?\s*(?<![\w.])(\d+(?:\.\d+)?(?:\s*[-+*/x×÷]\s*\d+(?:\.\d+)?)*)(?:\s*(?:₹|\$|rs\b\.?|rupees?\b|inr\b))?(?![\w])/gi;
+  let best = null, m;
+  while ((m = re.exec(s))) { const v = calc(m[1]), marked = /₹|\$|rs|inr|rupee/i.test(m[0]); if (isFinite(v) && v > 0 && (!best || marked > best.marked || (marked === best.marked && v > best.v))) best = { v, marked, at: m.index, len: m[0].length }; }
+  if (!best) { const j = s.match(/(?:₹|\$|\brs\.?)\s*(\d+(?:\.\d+)?)/i); if (j) best = { v: +j[1], at: j.index, len: j[0].length }; }
+  if (!best) return null;
+  const amt = Math.round(best.v * 100); if (!(amt > 0) || amt > 1e10) return null;
+  let name = (s.slice(0, best.at) + ' ' + s.slice(best.at + best.len)).replace(/₹|\$/g, ' ').replace(/\s+/g, ' ').replace(/^[\s,.:;=-]+|[\s,.:;=-]+$/g, '').replace(/^(?:spent|paid|bought|gave)\s+/i, '').replace(/^(?:for|on|at)\s+|\s+(?:for|on|at)$/gi, '').trim().slice(0, 60);
+  const cat = name ? guess(name, learned) : 'Others';
+  name = name ? name[0].toUpperCase() + name.slice(1) : 'Expense';
+  return { d: when.d, said: when.said, name, cat, amt, cur: dollars ? 'USD' : 'INR', pay: dollars ? 'Apple Card' : cash ? 'Cash' : 'UPI', ...(torn ? { torn: true } : {}) };
+}
+
+/* ---------- reading what you say: "uh chai thirty no wait twenty and auto 60" ---------- */
+const ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' '), TENS = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' '), HINDI = { das: 10, bees: 20, tees: 30, chalis: 40, pachas: 50 };
+function digits(text) { // number words become numbers: "two hundred and fifty" is 250
+  const val = (w) => (w in HINDI ? HINDI[w] : ONES.includes(w) ? ONES.indexOf(w) : TENS.includes(w) ? 20 + 10 * TENS.indexOf(w) : w === 'fourty' ? 40 : null), big = { hundred: 100, sau: 100, thousand: 1000, hazar: 1000, hazaar: 1000 }, out = []; let sum = 0, part = 0, on = false; const flush = () => { if (on) out.push(String(sum + part)); sum = part = 0; on = false; };
+  const w = text.replace(/\b([a-z]+)-([a-z]+)\b/gi, (m, a, b) => (TENS.includes(a.toLowerCase()) && ONES.includes(b.toLowerCase()) ? a + ' ' + b : m)).split(/(\s+|(?=[,.!?](?!\d))|(?<=[,.!?])(?!\d))/).filter((x) => x && x.trim());
+  w.forEach((x, i) => { const l = x.toLowerCase(), v = val(l); if (v !== null) { if (on && (part % 100 !== 0 || (part === 0 && !sum)) && !(TENS.includes(ONES.includes(l) && i ? w[i - 1].toLowerCase() : ''))) flush(); part += v; on = true; } else if (l in big && (on || /^\d+$/.test(out[out.length - 1] || ''))) { if (!on) { part = +out.pop(); on = true; } if (big[l] === 100) part = (part || 1) * 100; else { sum += (part || 1) * 1000; part = 0; } } else if (l === 'a' && w[i + 1] && w[i + 1].toLowerCase() in big) { part = 1; on = true; } else if (on && l === 'and' && w[i + 1] && val(w[i + 1].toLowerCase()) !== null && (part % 100 === 0) && (part || sum)) { /* two hundred and fifty */ } else { flush(); out.push(x); } });
+  flush(); return out.join(' ').replace(/ ([,.!?])/g, '$1');
+}
+const FILLER = /\b(?:u+h+|u+m+|h+m+|e+r+m*|a+h+|okay|ok|like|please|pls|yaar|bhai|arre|matlab|basically|so|you know|just now|add|save|note down|put down)\b/gi;
+const REDO = /[\s,.;-]*\b(?:(?:no|nope|nahi+n?|nai|wait|sorry|oops|actually|i mean|i meant|make it|make that|i said)\b[\s,.;-]*)+/gi; // what you say after one of these takes the place of what came before it
+const NUMBER = /\d+(?:\.\d+)?/, bare = (t) => t.replace(/\d+(?:\.\d+)?/g, ' ').replace(/\b(?:cash|upi|gpay|phonepe|paytm|apple|card|yesterday|today|rupees?|rs|dollars?|bucks?|cents?|for|on|at|in|by|with|the|a|an|and|i|had|paid|spent|bought)\b/gi, ' ').replace(/[^a-z]+/gi, '');
+function redo(a, b) { // "chai 30" then "20", "coffee" or "coffee 40"
+  a = a.trim(); b = b.trim(); if (!a || !b) return a || b; const n = b.match(NUMBER), w = bare(b), last = a.match(/^(.*?)(\d+(?:\.\d+)?)(\D*)$/); if (n && w) return b;
+  if (n) return last ? last[1] + b + last[3] : a + ' ' + b; if (w) return last ? b + ' ' + last[2] + last[3] : b; return a + ' ' + b;
+}
+/** Gives back the expenses it heard, or a question when it can't be sure. */
+function read(raw, today, learned) {
+  let s = ' ' + String(raw).slice(0, 300).replace(/[\n;]+/g, ', ').replace(/(\d),(?=\d{2,3}(?:\D|$))/g, '$1').replace(/\/-/g, ' ') + ' '; s = digits(s); s = ' ' + s.replace(FILLER, ' ').replace(/\s+/g, ' ') + ' ';
+  s = s.replace(/(\d)\s*(?:dollars?|\$)\s*and\s+(\d{1,2}\s*cents?)/gi, '$1 dollars $2').replace(/,?\s*\bnot\s+(?:₹|rs\.?)?\s*\d+(?:\.\d+)?\b/gi, (m, i) => (NUMBER.test(s.slice(0, i) + s.slice(i + m.length)) ? ' ' : m)).replace(REDO, ' § ');
+  const cut = s.split(/\s*(?:[,&]|\.(?=\s)|\band\b|\bthen\b|\baur\b|\balso\b|\bplus\b)\s*/i), join = s.match(/\s*(?:[,&]|\.(?=\s)|\band\b|\bthen\b|\baur\b|\balso\b|\bplus\b)\s*/gi) || [], parts = [];
+  cut.forEach((c, i) => { const p = parts[parts.length - 1]; if (p !== undefined && (!NUMBER.test(p) || /§\s*$/.test(p) || !bare(p) || !NUMBER.test(c) || !bare(c))) parts[parts.length - 1] = p + (join[i - 1] || ' ').replace(/[,.]/, ' ') + c; else parts.push(c); });
+  const out = [], lost = 'I didn’t catch an amount. Try “chai 20”.';
+  for (const piece of parts) {
+    if (!piece.trim()) continue; const t = piece.split('§').reduce(redo), e = parse(t, today, learned); if (!e) return { ask: lost, items: [] };
+    if (e.torn) return { ask: 'Rupees or Apple Card? Apple Card is always in dollars. Nothing was saved.', items: [] };
+    const plain = readDate(' ' + t + ' ', today).rest.replace(/\d+(?:\.\d+)?(?:\s*[-+*/x×÷]\s*\d+(?:\.\d+)?)+/gi, (m) => String(calc(m))).replace(/^\s*(?:[1-9]|1[0-2])\s+(?=[a-z])/i, ' ').replace(/(\d+)\s*dollars?\s*\d{1,2}\s*cents?/gi, '$1'), nums = plain.match(/\d+(?:\.\d+)?/g) || [];
+    if (nums.length > 1) { // "chai 20 samosa 30" is two things. "chai 30 20" is a question
+      const each = [...plain.matchAll(/([a-z][a-z\s]*?)\s+(\d+(?:\.\d+)?)(?=\s|$)/gi)].map((m) => m[0].trim()), known = each.length === nums.length && each.every((x) => guess(x.replace(/[\d.]+/g, '').trim()) !== 'Others'); if (!known) return { ask: '₹' + nums[0] + ' or ₹' + nums[nums.length - 1] + '? Say it again with one amount. Nothing was saved.', items: [] };
+      each.forEach((x) => out.push(parse(x + (/\bcash\b/i.test(t) ? ' cash' : ''), today, learned))); continue;
+    }
+    out.push(e);
+  }
+  out.forEach((e) => { delete e.said; const n = e.name.replace(/^(?:i|we)\s+/i, '').replace(/^(?:had|got|took|ate|drank|spent|paid|bought|have)\s+/i, '').replace(/^(?:a|an|the|some|my|for|on|at)\s+/i, '').replace(/(?:\s+(?:and|for|on|at|my|the|paid))+$/gi, '').trim(); e.name = n ? n[0].toUpperCase() + n.slice(1) : e.cat; if (e.name === 'Expense') e.name = e.cat; });
+  return out.length ? { items: out } : { ask: lost, items: [] };
+}
+return { read: read };
+})();
+/* END READER */
 
 /* ---------- the Sheet itself ---------- */
 
@@ -168,7 +339,7 @@ function read_(s, page, out) {
   vals.forEach(function (v, i) {
     var d = Object.prototype.toString.call(v[0]) === '[object Date]' ? Utilities.formatDate(v[0], tz, 'yyyy-MM-dd') : day_(String(v[0]).trim()), amt = Math.round((typeof v[3] === 'number' ? v[3] : parseFloat(String(v[3]).replace(/[^\d.]/g, ''))) * 100);
     if (!d || !(amt > 0)) return; // not finished yet
-    var cur = /usd|\$|dollar/i.test(String(v[4])) ? 'USD' : 'INR', cat = CATS.filter(function (c) { return c.toLowerCase() === String(v[2]).trim().toLowerCase(); })[0] || 'Entertainment';
+    var cur = /usd|\$|dollar/i.test(String(v[4])) ? 'USD' : 'INR', cat = CATS.filter(function (c) { return c.toLowerCase() === String(v[2]).trim().toLowerCase(); })[0] || (String(v[2]) === 'Other' && v[6] ? 'Entertainment' : 'Others');
     var r = { row: i + 2, page: page, d: d, name: String(v[1]).trim().slice(0, 60) || 'Expense', cat: cat, amt: amt, cur: cur, pay: cur === 'USD' ? 'Apple Card' : /cash/i.test(String(v[5])) ? 'Cash' : 'UPI', owed: owedRead_(v[10], amt), id: String(v[6]), up: Number(v[7]) || 0, rev: Number(v[8]) || 0 };
     if (!r.id || out.byId[r.id] || String(v[9]) !== check_(r)) { // written by hand, copied, or changed by hand
       var renamed = r.id && !out.byId[r.id] && String(v[2]) === 'Other' && String(v[9]) === [r.d, r.name, 'Other', r.amt, r.cur, r.pay].join('|'); // only its category got a new name

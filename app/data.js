@@ -2,8 +2,8 @@
    Adding an expense never waits for the internet. Changes queue up in "ops" until the Sheet has them. */
 (function () {
 'use strict';
-const C = window.Core, NAME = 'kharcha', API = (window.KHARCHA && window.KHARCHA.API_URL) || '', NEEDS = 2; // the version of the Google script this app needs
-const blank = () => ({ entries: [], ops: [], rev: 0, set: { up: 0, pocket: 0, learn: {} }, key: '', seen: '', look: 'light', push: '', script: 0 });
+const C = window.Core, NAME = 'kharcha', API = (window.KHARCHA && window.KHARCHA.API_URL) || '', NEEDS = 3; // the version of the Google script this app needs
+const blank = () => ({ entries: [], ops: [], rev: 0, set: { up: 0, pocket: 0, learn: {} }, key: '', seen: '', look: 'light', addLight: false, mochaDark: false, sort: 'new', push: '', script: 0 });
 let S; try { S = { ...blank(), ...JSON.parse(localStorage.getItem(NAME) || '{}') }; } catch (_) { S = blank(); }
 // Money a friend owes you that was never an expense. It is kept on the Sheet's hidden tab, which no total ever counts, and its id says which page it belongs to.
 const lent = (e) => /^lent-/.test(e.id);
@@ -64,7 +64,7 @@ async function login(pass) {
   const r = await call({ a: 'login', pass }); if (r.error) return r.error;
   S.key = r.key; S.rev = 0; S.script = 0; status = 'ok'; save(); tell(); sync(); return '';
 }
-function logout() { const look = S.look; S = { ...blank(), look }; status = 'local'; save(); tell(); }
+function logout() { const { look, addLight, mochaDark, sort } = S; S = { ...blank(), look, addLight, mochaDark, sort }; status = 'local'; save(); tell(); }
 
 /* ---------- notifications ---------- */
 const canPush = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !!API;
@@ -87,12 +87,15 @@ window.Data = {
   get today() { return C.of(new Date()); },
   get list() { return seenList || (seenList = S.entries.filter((e) => !lent(e) && !!e.sec === second)); }, // only ever one page at a time
   get lent() { return S.entries.filter((e) => lent(e) && /^lent-s/.test(e.id) === second); },
-  lend: (who, amt, name) => put({ id: (second ? 'lent-s' : 'lent-n') + uid(), d: C.of(new Date()), name, cat: 'Entertainment', amt, cur: 'INR', pay: 'UPI', owed: [{ who, amt, paid: false }], sec: true, at: Date.now() }),
+  lend: (who, amt, name, cur = 'INR') => put({ id: (second ? 'lent-s' : 'lent-n') + uid(), d: C.of(new Date()), name, cat: 'Entertainment', amt, cur, pay: cur === 'USD' ? 'Apple Card' : 'UPI', owed: [{ who, amt, paid: false }], sec: true, at: Date.now() }),
   get second() { return second; }, set second(on) { second = !!on; seenList = null; },
   listen: (f) => { tell = f; },
   add: (e) => put({ ...e, sec: second, at: Date.now() }),
+  restore: (e) => put({ ...e, id: (/^lent-[sn]/.test(e.id) ? e.id.slice(0, 6) : '') + uid(), up: 0, at: e.at || Date.now() }), // a deleted id stays deleted, so it comes back under a new one
   change: (id, with_) => { const e = S.entries.find((o) => o.id === id); if (e) put({ ...e, ...with_ }); }, drop,
   get look() { return S.look; }, set look(v) { S.look = v; save(); }, get pocket() { return S.set.pocket; }, set pocket(n) { settings({ pocket: n }); },
+  get prints() { return !!S.set.prints; }, set prints(v) { settings({ prints: !!v }); }, get repeats() { return S.set.repeats || []; }, set repeats(l) { settings({ repeats: l }); },
+  get addLight() { return !!S.addLight; }, set addLight(v) { S.addLight = !!v; save(); }, get mochaDark() { return !!S.mochaDark; }, set mochaDark(v) { S.mochaDark = !!v; save(); }, get sort() { return S.sort || 'new'; }, set sort(v) { S.sort = v; save(); },
   get seen() { return S.seen; }, set seen(d) { S.seen = d; save(); },
   get online() { return !!API; }, get signedIn() { return !!S.key; }, get status() { return status; }, get full() { return full; }, get waiting() { return S.ops.length; }, get pushed() { return !!S.push; },
   sync, login, logout, canPush, pushOn, pushOff

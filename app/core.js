@@ -2,17 +2,17 @@
    Amounts are whole paise (or cents), so 0.1 + 0.2 can never go wrong. Dates are text like 2027-01-15. */
 (function (root) {
 'use strict';
-const CATS = ['Swiggy', 'Food', 'Fuel', 'Travel', 'Stationery', 'Prints', 'Entertainment'];
+const CATS = ['Swiggy', 'Food', 'Fuel', 'Travel', 'Stationery', 'Prints', 'Entertainment', 'Others'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const words = (s) => new RegExp('\\b(?:' + s.trim().split(/\s+/).join('|').replace(/_/g, '\\s*') + ')(?:s|es)?\\b', 'i');
 const WORDS = [
   ['Swiggy', words('swiggy zomato eatsure')],
   ['Prints', words('print printout print_out printing xerox photocopy photocopie binding spiral lamination')],
-  ['Stationery', words('stationery stationary pen pencil notebook note_book book register sheet file folder eraser rubber marker highlighter stapler ruler calculator journal textbook graph paper glue sketch_pen')],
+  ['Stationery', words('birthday_card greeting_card stationery stationary pen pencil notebook note_book book register sheet file folder eraser rubber marker highlighter stapler ruler calculator journal textbook graph paper glue sketch_pen')],
   ['Fuel', words('petrol diesel fuel cng gas')],
-  ['Travel', words('auto bus metro uber ola cab taxi train rapido rickshaw flight parking toll fastag irctc travel local lift')],
-  ['Food', words('food canteen mess tiffin lunch dinner breakfast brunch chai tea coffee snack maggi dosa idli vada vadapav vada_pav samosa pizza burger biryani juice cafe restaurant mcdonald mcd domino kfc starbucks subway momo paneer thali sandwich ice_cream icecream water chips cake pasta noodle fries shake milk egg fruit grocery grocerie blinkit zepto instamart bigbasket dmart frankie paratha roti chinese')],
+  ['Travel', words('metro_card auto bus metro uber ola cab taxi train rapido rickshaw flight parking toll fastag irctc travel local lift')],
+  ['Food', words('food canteen mess tiffin lunch dinner breakfast brunch chai tea coffee snack maggi dosa idli vada vadapav vada_pav samosa pizza burger biryani juice cafe restaurant mcdonald mcd domino kfc starbucks subway momo paneer thali sandwich ice_cream icecream water chips cake pasta noodle fries shake milk egg fruit bread butter apple banana mango grocery grocerie blinkit zepto instamart bigbasket dmart frankie paratha roti chinese')],
   ['Entertainment', words('movie film cinema pvr inox netflix spotify hotstar prime youtube concert gig show game gaming bowling party club event ticket')]
 ];
 
@@ -71,14 +71,17 @@ function readDate(s, today) { // finds a date in the words, and gives back the r
 }
 function guess(name, learned) {
   const key = name.toLowerCase().trim(); if (learned && learned[key] && CATS.includes(learned[key])) return learned[key];
-  const hit = WORDS.find((w) => w[1].test(name)); return hit ? hit[0] : 'Entertainment';
+  const hit = WORDS.find((w) => w[1].test(name)); return hit ? hit[0] : 'Others';
 }
 function parse(raw, today, learned) {
   let s = ' ' + String(raw).slice(0, 200) + ' ';
   s = s.replace(/\/-/g, ' ').replace(/(\d),(?=\d)/g, '$1').replace(/(\d+(?:\.\d+)?)\s*k\b/gi, (_, n) => String(Math.round(n * 1000)));
   const when = readDate(s, today); s = when.rest;
-  const dollars = /\$|\busd\b|\bdollars?\b|\bapple\s*card\b/i.test(s), cash = /\bcash\b/i.test(s);
-  s = s.replace(/\bapple\s*card\b|\busd\b|\bdollars?\b|\b(?:in |by |paid )?(?:cash|upi|gpay|phonepe|paytm)\b/gi, ' ');
+  s = s.replace(/(\d+(?:\.\d+)?)\s*(?:dollars?|\$)\s*(?:and\s+)?(\d{1,2})\s*cents?\b/gi, (_, a, b) => a + '.' + p2(b) + ' dollars').replace(/(?<![\d.])(\d{1,2})\s*cents?\b/gi, (_, a) => '0.' + p2(a) + ' dollars').replace(/\bbucks?\b/gi, ' ');
+  // "card" is the Apple Card after a price, or after on, by or with. A metro card or a birthday card is something you bought
+  s = s.replace(/\b(?:(?:on|by|with|via|using)\s+)?(?:my\s+|the\s+)?apple\s*(?:card|pay)\b|\b(?:on|by|with|via|using)\s+(?:my\s+|the\s+)?card\b/gi, ' applecard ').replace(/((?:^|\s)(?:₹|\$)?\d+(?:\.\d+)?\s*(?:dollars?|usd|rs\.?|rupees?)?)\s+card\b/gi, '$1 applecard ');
+  const dollars = /\$|\busd\b|\bdollars?\b|\bapplecard\b/i.test(s), cash = /\bcash\b/i.test(s), torn = /\bapplecard\b/i.test(s) && /₹|\brs\b|\brupees?\b/i.test(s);
+  s = s.replace(/\bapplecard\b|\busd\b|\bdollars?\b|\b(?:in |by |paid )?(?:cash|upi|gpay|phonepe|paytm)\b/gi, ' ');
   // numbers standing on their own, with any sum joined to them. If there are several, the biggest is the amount: "2 coffee 80"
   const re = /(?:₹|\$|\brs\.?|\binr)?\s*(?<![\w.])(\d+(?:\.\d+)?(?:\s*[-+*/x×÷]\s*\d+(?:\.\d+)?)*)(?:\s*(?:₹|\$|rs\b\.?|rupees?\b|inr\b))?(?![\w])/gi;
   let best = null, m;
@@ -87,10 +90,67 @@ function parse(raw, today, learned) {
   if (!best) return null;
   const amt = Math.round(best.v * 100); if (!(amt > 0) || amt > 1e10) return null;
   let name = (s.slice(0, best.at) + ' ' + s.slice(best.at + best.len)).replace(/₹|\$/g, ' ').replace(/\s+/g, ' ').replace(/^[\s,.:;=-]+|[\s,.:;=-]+$/g, '').replace(/^(?:spent|paid|bought|gave)\s+/i, '').replace(/^(?:for|on|at)\s+|\s+(?:for|on|at)$/gi, '').trim().slice(0, 60);
-  const cat = name ? guess(name, learned) : 'Entertainment';
+  const cat = name ? guess(name, learned) : 'Others';
   name = name ? name[0].toUpperCase() + name.slice(1) : 'Expense';
-  return { d: when.d, said: when.said, name, cat, amt, cur: dollars ? 'USD' : 'INR', pay: dollars ? 'Apple Card' : cash ? 'Cash' : 'UPI' };
+  return { d: when.d, said: when.said, name, cat, amt, cur: dollars ? 'USD' : 'INR', pay: dollars ? 'Apple Card' : cash ? 'Cash' : 'UPI', ...(torn ? { torn: true } : {}) };
 }
+
+/* ---------- reading what you say: "uh chai thirty no wait twenty and auto 60" ---------- */
+const ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' '), TENS = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' '), HINDI = { das: 10, bees: 20, tees: 30, chalis: 40, pachas: 50 };
+function digits(text) { // number words become numbers: "two hundred and fifty" is 250
+  const val = (w) => (w in HINDI ? HINDI[w] : ONES.includes(w) ? ONES.indexOf(w) : TENS.includes(w) ? 20 + 10 * TENS.indexOf(w) : w === 'fourty' ? 40 : null), big = { hundred: 100, sau: 100, thousand: 1000, hazar: 1000, hazaar: 1000 }, out = []; let sum = 0, part = 0, on = false; const flush = () => { if (on) out.push(String(sum + part)); sum = part = 0; on = false; };
+  const w = text.replace(/\b([a-z]+)-([a-z]+)\b/gi, (m, a, b) => (TENS.includes(a.toLowerCase()) && ONES.includes(b.toLowerCase()) ? a + ' ' + b : m)).split(/(\s+|(?=[,.!?](?!\d))|(?<=[,.!?])(?!\d))/).filter((x) => x && x.trim());
+  w.forEach((x, i) => { const l = x.toLowerCase(), v = val(l); if (v !== null) { if (on && (part % 100 !== 0 || (part === 0 && !sum)) && !(TENS.includes(ONES.includes(l) && i ? w[i - 1].toLowerCase() : ''))) flush(); part += v; on = true; } else if (l in big && (on || /^\d+$/.test(out[out.length - 1] || ''))) { if (!on) { part = +out.pop(); on = true; } if (big[l] === 100) part = (part || 1) * 100; else { sum += (part || 1) * 1000; part = 0; } } else if (l === 'a' && w[i + 1] && w[i + 1].toLowerCase() in big) { part = 1; on = true; } else if (on && l === 'and' && w[i + 1] && val(w[i + 1].toLowerCase()) !== null && (part % 100 === 0) && (part || sum)) { /* two hundred and fifty */ } else { flush(); out.push(x); } });
+  flush(); return out.join(' ').replace(/ ([,.!?])/g, '$1');
+}
+const FILLER = /\b(?:u+h+|u+m+|h+m+|e+r+m*|a+h+|okay|ok|like|please|pls|yaar|bhai|arre|matlab|basically|so|you know|just now|add|save|note down|put down)\b/gi;
+const REDO = /[\s,.;-]*\b(?:(?:no|nope|nahi+n?|nai|wait|sorry|oops|actually|i mean|i meant|make it|make that|i said)\b[\s,.;-]*)+/gi; // what you say after one of these takes the place of what came before it
+const NUMBER = /\d+(?:\.\d+)?/, bare = (t) => t.replace(/\d+(?:\.\d+)?/g, ' ').replace(/\b(?:cash|upi|gpay|phonepe|paytm|apple|card|yesterday|today|rupees?|rs|dollars?|bucks?|cents?|for|on|at|in|by|with|the|a|an|and|i|had|paid|spent|bought)\b/gi, ' ').replace(/[^a-z]+/gi, '');
+function redo(a, b) { // "chai 30" then "20", "coffee" or "coffee 40"
+  a = a.trim(); b = b.trim(); if (!a || !b) return a || b; const n = b.match(NUMBER), w = bare(b), last = a.match(/^(.*?)(\d+(?:\.\d+)?)(\D*)$/); if (n && w) return b;
+  if (n) return last ? last[1] + b + last[3] : a + ' ' + b; if (w) return last ? b + ' ' + last[2] + last[3] : b; return a + ' ' + b;
+}
+/** Gives back the expenses it heard, or a question when it can't be sure. */
+function read(raw, today, learned) {
+  let s = ' ' + String(raw).slice(0, 300).replace(/[\n;]+/g, ', ').replace(/(\d),(?=\d{2,3}(?:\D|$))/g, '$1').replace(/\/-/g, ' ') + ' '; s = digits(s); s = ' ' + s.replace(FILLER, ' ').replace(/\s+/g, ' ') + ' ';
+  s = s.replace(/(\d)\s*(?:dollars?|\$)\s*and\s+(\d{1,2}\s*cents?)/gi, '$1 dollars $2').replace(/,?\s*\bnot\s+(?:₹|rs\.?)?\s*\d+(?:\.\d+)?\b/gi, (m, i) => (NUMBER.test(s.slice(0, i) + s.slice(i + m.length)) ? ' ' : m)).replace(REDO, ' § ');
+  const cut = s.split(/\s*(?:[,&]|\.(?=\s)|\band\b|\bthen\b|\baur\b|\balso\b|\bplus\b)\s*/i), join = s.match(/\s*(?:[,&]|\.(?=\s)|\band\b|\bthen\b|\baur\b|\balso\b|\bplus\b)\s*/gi) || [], parts = [];
+  cut.forEach((c, i) => { const p = parts[parts.length - 1]; if (p !== undefined && (!NUMBER.test(p) || /§\s*$/.test(p) || !bare(p) || !NUMBER.test(c) || !bare(c))) parts[parts.length - 1] = p + (join[i - 1] || ' ').replace(/[,.]/, ' ') + c; else parts.push(c); });
+  const out = [], lost = 'I didn’t catch an amount. Try “chai 20”.';
+  for (const piece of parts) {
+    if (!piece.trim()) continue; const t = piece.split('§').reduce(redo), e = parse(t, today, learned); if (!e) return { ask: lost, items: [] };
+    if (e.torn) return { ask: 'Rupees or Apple Card? Apple Card is always in dollars. Nothing was saved.', items: [] };
+    const plain = readDate(' ' + t + ' ', today).rest.replace(/\d+(?:\.\d+)?(?:\s*[-+*/x×÷]\s*\d+(?:\.\d+)?)+/gi, (m) => String(calc(m))).replace(/^\s*(?:[1-9]|1[0-2])\s+(?=[a-z])/i, ' ').replace(/(\d+)\s*dollars?\s*\d{1,2}\s*cents?/gi, '$1'), nums = plain.match(/\d+(?:\.\d+)?/g) || [];
+    if (nums.length > 1) { // "chai 20 samosa 30" is two things. "chai 30 20" is a question
+      const each = [...plain.matchAll(/([a-z][a-z\s]*?)\s+(\d+(?:\.\d+)?)(?=\s|$)/gi)].map((m) => m[0].trim()), known = each.length === nums.length && each.every((x) => guess(x.replace(/[\d.]+/g, '').trim()) !== 'Others'); if (!known) return { ask: '₹' + nums[0] + ' or ₹' + nums[nums.length - 1] + '? Say it again with one amount. Nothing was saved.', items: [] };
+      each.forEach((x) => out.push(parse(x + (/\bcash\b/i.test(t) ? ' cash' : ''), today, learned))); continue;
+    }
+    out.push(e);
+  }
+  out.forEach((e) => { delete e.said; const n = e.name.replace(/^(?:i|we)\s+/i, '').replace(/^(?:had|got|took|ate|drank|spent|paid|bought|have)\s+/i, '').replace(/^(?:a|an|the|some|my|for|on|at)\s+/i, '').replace(/(?:\s+(?:and|for|on|at|my|the|paid))+$/gi, '').trim(); e.name = n ? n[0].toUpperCase() + n.slice(1) : e.cat; if (e.name === 'Expense') e.name = e.cat; });
+  return out.length ? { items: out } : { ask: lost, items: [] };
+}
+
+/* ---------- rides ---------- */
+const RIDES = [['Auto', words('auto rickshaw riksha rick tuktuk')], ['Bus', words('bus best')], ['Train', words('train metro local irctc rail railway monorail')], ['Cab', words('cab taxi uber ola rapido indrive blusmart')]];
+const ride = (name) => { const r = RIDES.find((x) => x[1].test(name)); return r ? r[0] : ''; };
+
+/* ---------- things that repeat every month ---------- */
+// a repeat remembers its day and the last month it was added in, so nothing is ever added twice
+const onDay = (m, day) => m + '-' + p2(Math.min(day, daysIn(m)));
+function due(rep, today) { const out = []; for (let m = addMonths(rep.last, 1); onDay(m, rep.day) <= today && out.length < 24; m = addMonths(m, 1)) out.push(onDay(m, rep.day)); return out; }
+const nth = (n) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+
+/* ---------- looking for something ---------- */
+function find(list, text) { // every word has to match the name, the category, a friend, how it was paid, the month or the amount
+  const w = text.toLowerCase().replace(/[₹$,]/g, '').split(/\s+/).filter(Boolean); if (!w.length) return [];
+  return list.filter((e) => { const hay = [e.name, e.cat, e.pay, ride(e.name), monthName(e.d), shortDate(e.d), ...(e.owed || []).map((o) => o.who)].join(' ').toLowerCase(), amt = String(e.amt / 100); return w.every((x) => (/^\d+(\.\d+)?$/.test(x) ? amt === x || amt.startsWith(x + '.') || String(dayOf(e.d)) === x && w.length > 1 : hay.includes(x))); })
+    .sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : (b.at || 0) - (a.at || 0)));
+}
+
+// newest, oldest, highest or lowest first. Dollars stay after rupees when sorting by amount
+const SORTS = [['new', 'Newest'], ['old', 'Oldest'], ['high', 'Highest'], ['low', 'Lowest']];
+function sorted(list, how) { const day = (a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : (b.at || 0) - (a.at || 0)), cur = (a, b) => (a.cur === b.cur ? 0 : a.cur === 'INR' ? -1 : 1); return list.slice().sort((a, b) => (how === 'old' ? -day(a, b) : how === 'high' ? cur(a, b) || b.amt - a.amt || day(a, b) : how === 'low' ? cur(a, b) || a.amt - b.amt || day(a, b) : day(a, b))); }
 
 /* ---------- totals ---------- */
 const sum = (list) => list.reduce((t, e) => t + e.amt, 0);
@@ -123,7 +183,7 @@ function title(p) {
 }
 
 /* ---------- the analyst ---------- */
-const NOUN = { Swiggy: 'Swiggy order', Food: 'food stop', Fuel: 'fill-up', Travel: 'paid ride', Stationery: 'stationery buy', Prints: 'print run', Entertainment: 'outing' };
+const NOUN = { Swiggy: 'Swiggy order', Food: 'food stop', Fuel: 'fill-up', Travel: 'paid ride', Stationery: 'stationery buy', Prints: 'print run', Entertainment: 'outing', Others: 'small buy' };
 function analyse(entries, today, pocket) {
   const all = rupees(entries), m = monthOf(today), day = dayOf(today), now = between(all, m + '-01', today), total = sum(now), prev = addMonths(m, -1), pd = Math.min(day, daysIn(prev));
   const first = all.reduce((a, e) => (e.d < a ? e.d : a), '9999'), compare = first <= prev + '-03' && now.length > 0; // only when last month was really tracked
@@ -187,6 +247,6 @@ function fit(items, x, y, w, h, gap, last) {
   return win;
 }
 
-const api = { CATS, MONTHS, DAYS, of, addDays, weekday, monday, monthOf, dayOf, daysIn, addMonths, monthName, dayName, shortDate, okDate, p2, rs, rsFull, usd, money, parse, guess, calc, sum, live, rupees, dollars, between, range, split, byCat, finished, title, analyse, fit };
+const api = { CATS, MONTHS, DAYS, of, addDays, weekday, monday, monthOf, dayOf, daysIn, addMonths, monthName, dayName, shortDate, okDate, p2, rs, rsFull, usd, money, parse, read, guess, calc, sum, live, rupees, dollars, between, range, split, byCat, finished, title, analyse, fit, RIDES: RIDES.map((r) => r[0]), ride, due, onDay, nth, find, SORTS, sorted };
 if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(typeof self !== 'undefined' ? self : this);
