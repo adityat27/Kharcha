@@ -110,6 +110,13 @@ function redo(a, b) { // "chai 30" then "20", "coffee" or "coffee 40"
   a = a.trim(); b = b.trim(); if (!a || !b) return a || b; const n = b.match(NUMBER), w = bare(b), last = a.match(/^(.*?)(\d+(?:\.\d+)?)(\D*)$/); if (n && w) return b;
   if (n) return last ? last[1] + b + last[3] : a + ' ' + b; if (w) return last ? b + ' ' + last[2] + last[3] : b; return a + ' ' + b;
 }
+// what is said at the very end covers everything, unless one of them has its own: "juice 20 and samosa 30 cash". A day said first does too: "yesterday chai 20 and auto 60"
+const CARDS = /\b(?:on|by|with|via|using)\s+(?:my\s+|the\s+)?card\b|\bapple\s*(?:card|pay)\b|\d\s*card\b/i, ownPay = (t) => (CARDS.test(t) || /\$|\busd\b|\bdollars?\b/i.test(t) ? 'card' : /\bcash\b/i.test(t) ? 'cash' : /\b(?:upi|gpay|phonepe|paytm)\b/i.test(t) ? 'upi' : '');
+function cover(out, today) {
+  const flat = (t) => t.replace(/\s+/g, ' ').trim(), first = flat(out[0].t), last = flat(out[out.length - 1].t), a = readDate(' ' + first + ' ', today), z = readDate(' ' + last + ' ', today), rest = flat(z.rest), nums = [...rest.matchAll(/\d+(?:\.\d+)?/g)], cut = nums.length ? nums[nums.length - 1].index + nums[nums.length - 1][0].length : rest.length, after = rest.slice(cut);
+  const pay = CARDS.test(rest.slice(Math.max(0, cut - 1))) ? 'card' : /\bcash\b/i.test(after) ? 'cash' : '', day = z.said && last.startsWith(rest.slice(0, cut)) ? z.d : a.said && !first.startsWith(flat(a.rest).slice(0, 3)) ? a.d : '';
+  for (const { e, t } of out) { const own = ownPay(t); if (!own && pay === 'cash') e.pay = 'Cash'; if (!own && pay === 'card' && !/₹|\brs\b|\brupees?\b/i.test(t)) { e.pay = 'Apple Card'; e.cur = 'USD'; } if (day && !readDate(' ' + t + ' ', today).said) e.d = day; }
+}
 /** Gives back the expenses it heard, or a question when it can't be sure. */
 function read(raw, today, learned) {
   let s = ' ' + String(raw).slice(0, 300).replace(/[\n;]+/g, ', ').replace(/(\d),(?=\d{2,3}(?:\D|$))/g, '$1').replace(/\/-/g, ' ') + ' '; s = digits(s); s = ' ' + s.replace(FILLER, ' ').replace(/\s+/g, ' ') + ' ';
@@ -123,12 +130,13 @@ function read(raw, today, learned) {
     const plain = readDate(' ' + t + ' ', today).rest.replace(/\d+(?:\.\d+)?(?:\s*[-+*/x×÷]\s*\d+(?:\.\d+)?)+/gi, (m) => String(calc(m))).replace(/^\s*(?:[1-9]|1[0-2])\s+(?=[a-z])/i, ' ').replace(/(\d+)\s*dollars?\s*\d{1,2}\s*cents?/gi, '$1'), nums = plain.match(/\d+(?:\.\d+)?/g) || [];
     if (nums.length > 1) { // "chai 20 samosa 30" is two things. "chai 30 20" is a question
       const each = [...plain.matchAll(/([a-z][a-z\s]*?)\s+(\d+(?:\.\d+)?)(?=\s|$)/gi)].map((m) => m[0].trim()), known = each.length === nums.length && each.every((x) => guess(x.replace(/[\d.]+/g, '').trim()) !== 'Others'); if (!known) return { ask: '₹' + nums[0] + ' or ₹' + nums[nums.length - 1] + '? Say it again with one amount. Nothing was saved.', items: [] };
-      each.forEach((x) => out.push(parse(x + (/\bcash\b/i.test(t) ? ' cash' : ''), today, learned))); continue;
+      each.forEach((x, i) => { const own = i === each.length - 1 ? t.slice(t.lastIndexOf(x.split(' ')[0])) : x; out.push({ e: parse(own, today, learned) || parse(x, today, learned), t: own }); }); continue;
     }
-    out.push(e);
+    out.push({ e, t });
   }
-  out.forEach((e) => { delete e.said; const n = e.name.replace(/^(?:i|we)\s+/i, '').replace(/^(?:had|got|took|ate|drank|spent|paid|bought|have)\s+/i, '').replace(/^(?:a|an|the|some|my|for|on|at)\s+/i, '').replace(/(?:\s+(?:and|for|on|at|my|the|paid))+$/gi, '').trim(); e.name = n ? n[0].toUpperCase() + n.slice(1) : e.cat; if (e.name === 'Expense') e.name = e.cat; });
-  return out.length ? { items: out } : { ask: lost, items: [] };
+  if (out.length > 1) cover(out, today);
+  out.forEach(({ e }) => { delete e.said; const n = e.name.replace(/^(?:i|we)\s+/i, '').replace(/^(?:had|got|took|ate|drank|spent|paid|bought|have)\s+/i, '').replace(/^(?:a|an|the|some|my|for|on|at)\s+/i, '').replace(/(?:\s+(?:and|for|on|at|my|the|paid))+$/gi, '').trim(); e.name = n ? n[0].toUpperCase() + n.slice(1) : e.cat; if (e.name === 'Expense') e.name = e.cat; });
+  return out.length ? { items: out.map((x) => x.e) } : { ask: lost, items: [] };
 }
 
 /* ---------- rides ---------- */

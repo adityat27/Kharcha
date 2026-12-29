@@ -43,6 +43,9 @@ const wide = {}; // how wide each digit is, so numbers sit as tightly as normal 
 const width = (ch, weight) => { const k = weight + ch; if (!(k in wide)) { const c = (width.c = width.c || document.createElement('canvas').getContext('2d')); c.font = weight + ' 100px Rubik'; wide[k] = c.measureText(ch).width / 100; } return wide[k]; };
 const Roll = ({ text, weight = 800, tight = 0.03 }) => html`<span class="roll" role="text" aria-label=${text}>${[...text].map((ch, i) => { const at = text.length - i; return html`<span key=${at} aria-hidden="true" style=${{ width: (width(ch, weight) - tight).toFixed(3) + 'em' }}>${/\d/.test(ch) ? html`<i style=${{ transform: `translateY(${-ch * 10}%)`, transitionDelay: at * 22 + 'ms' }}>${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => html`<b>${n}</b>`)}</i>` : ch}</span>`; })}</span>`;
 
+// the opening, made in Blender: the metal plate, the silver rupee, and 28 pictures of it turning
+const HERE = new URL('.', document.currentScript.src), METAL = () => METAL.all || (METAL.all = ['plate.jpg', 'silver.webp', 'turning.webp'].map((f) => { const i = new Image(); i.src = new URL(f, HERE).href; return i; }));
+
 class Drawing extends Component { // a chalk picture that is rubbed out and drawn again when it changes
   componentDidMount() { const p = this.props; if (p.wait) return; Chalk.show(this.el, p.name, p.hue, { still: still() || p.instant, wipe: false }); if (p.ride) drive(this.el, p.ride); }
   componentDidUpdate(old) {
@@ -89,7 +92,7 @@ class App extends Component {
     this.swipes(); this.cardSwipe(); addEventListener('scroll', () => { if (scrollX || scrollY) scrollTo(0, 0); }); document.addEventListener('gesturestart', (e) => e.preventDefault());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.shut(); else { this.newDay(); Data.sync(); } }); addEventListener('pagehide', () => this.shut());
     addEventListener('online', () => Data.sync()); setInterval(() => { if (document.hidden) return; this.newDay(); if (Data.waiting) Data.sync(); }, 20000);
-    const first = document.getElementById('first'); if (this.state.intro) Chalk.whole(this.introEl, 'Rupee', ON_BRIGHT); if (first) first.remove(); this.repeats();
+    const first = document.getElementById('first'); if (!this.state.intro && first) first.remove(); this.repeats();
     Data.sync(); if (this.state.intro) this.opening().then(() => this.news()); else { this.setState({ ready: true }); if (!this.locked()) this.news(); }
   }
   componentDidUpdate() { const s = this.state, m = document.querySelector('meta[name=theme-color]'), v = (this.locked() || s.intro || s.done || (s.add && Data.addLight) ? 'bright' : this.layer() ? (s.analyst && !s.detail ? 'an' : 'deep') : 'ground'); const c = color(v); if (m && m.content !== c) m.content = c; if (!s.framed && this.back !== v) { root.style.background = `var(--${v})`; this.back = v; } if (this.was && !this.locked()) { this.was = false; this.setState({ intro: !still(), ready: still(), pick: this.favourite() }, () => { if (!still()) this.opening(); }); } else if (this.locked()) this.was = true; }
@@ -126,15 +129,22 @@ class App extends Component {
       return play(el, frames, { duration: time, fill: 'both' }); }));
   }
   melt(change) { const run = (this.turning = {}); if (!still()) root.classList.add('melt'); change(); setTimeout(() => { if (this.turning !== run) return; this.turning = null; root.classList.remove('melt'); this.setState({ inked: this.state.inked + 1 }); }, still() ? 0 : 760); }
-  home() { return { month: '', kind: 'month', pick: this.favourite(), add: false, analyst: false, detail: '', months: false, dayOn: '', search: false, q: '', owed: false, pal: null, reps: false, rep: null, noting: null, splitting: false, lending: false, friend: '', lendAmt: '', lendFor: '', settings: false, open: '', pop: null, tick: '', editing: '', typed: '', note: '', who: [], monthly: false, toast: null }; }
+  home() { return { month: '', kind: 'month', pick: this.favourite(), add: false, analyst: false, detail: '', months: false, dayOn: '', search: false, q: '', owed: false, pal: null, reps: false, rep: null, act: false, tryIt: '', noting: null, splitting: false, lending: false, friend: '', lendAmt: '', lendFor: '', settings: false, open: '', pop: null, tick: '', editing: '', typed: '', note: '', who: [], monthly: false, toast: null }; }
   shut() { // leaving the app closes the second page at once, whatever was open on it
     this.knocks = []; if (this.turning) { this.turning = null; [this.mainEl, this.navEl].forEach((el) => el && el.getAnimations({ subtree: true }).forEach((a) => a.cancel())); this.mainEl.style.visibility = this.navEl.style.visibility = ''; this.setState({ busy: false, ready: true, quiet: false, warp: false }); } root.classList.remove('melt'); if (!Data.second) return; root.classList.add('flip'); root.classList.remove('sea'); Data.second = false; if (this.sp) this.sp.done();
     this.setState({ ...this.home(), ready: true, busy: false }); setTimeout(() => root.classList.remove('flip'), 60);
   }
-  async opening() { // the rupee from the opening picture is already there. It stirs, and its green becomes the big card
-    for (const n of [2, 3, 1]) { await wait(120); if (this.introEl) Chalk.whole(this.introEl, 'Rupee', ON_BRIGHT, n); } await wait(160);
-    this.introEl.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.62)' }], { duration: 320, easing: 'ease-in', fill: 'forwards' }); await wait(90);
-    this.setState({ ready: true }); await this.clip(this.introBox, this.boardEl, false, 36); this.setState({ intro: false });
+  async opening() { // the metal rupee of the opening picture is already there. It turns, the light goes round the metal, and it becomes the rupee of your total
+    const first = document.getElementById('first'), [plate, big, turn] = METAL(), ok = await Promise.race([Promise.all([plate, big, turn].map((i) => i.decode())).then(() => true, () => false), new Promise((r) => setTimeout(() => r(false), 2500))]);
+    const c = this.introEl && this.introEl.getContext('2d'); if (ok && c) c.drawImage(big, 0, 0, 900, 900); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); if (first) first.remove();
+    if (ok && c) {
+      const spin = play(this.plateEl, [{ transform: 'rotate(0deg)' }, { transform: 'rotate(-64deg)' }], { duration: 1500, delay: 160, easing: 'cubic-bezier(.45,.05,.3,1)', fill: 'both' }); await wait(160);
+      await new Promise((done) => { let t = 0, last = 0, was = -1; const size = turn.naturalWidth / 6, tick = (now) => { if (!this.introEl) return done(); if (last) t += Math.min(50, now - last) * (hurry ? 4 : 1); last = now; const u = Math.min(1, t / 940), n = Math.round(u * 27); if (n !== was) { was = n; c.clearRect(0, 0, 900, 900); c.drawImage(turn, (n % 6) * size, Math.floor(n / 6) * size, size, size, 0, 0, 900, 900); } if (u < 1) requestAnimationFrame(tick); else done(); }; requestAnimationFrame(tick); });
+    }
+    const sum = this.totalEl; if (sum) sum.classList.add('land'); this.setState({ ready: true }); await new Promise((r) => requestAnimationFrame(r)); const spot = sum && sum.querySelector('.roll > span'), go = [this.clip(this.introBox, this.boardEl, false, 36), play(this.plateEl, [{ opacity: 1 }, { opacity: 1, offset: 0.12 }, { opacity: 0, offset: 0.62 }, { opacity: 0 }], { duration: 500, fill: 'forwards' })];
+    if (spot && this.introEl) { const a = this.introEl.getBoundingClientRect(), b = spot.getBoundingClientRect(), S = this.state.s, k = (b.height * 0.62) / (a.height * 0.7), x = (b.left + b.width * 0.5 - a.left - a.width * 0.5) / S, y = (b.top + b.height * 0.52 - a.top - a.height * 0.5) / S; // it lifts a little, then drops into its place
+      go.push(play(this.introEl, [{ transform: 'none', easing: 'cubic-bezier(.4,0,.6,1)' }, { transform: `translate(${x * 0.18}px, ${y * 0.3}px) scale(1.06)`, offset: 0.24, easing: 'cubic-bezier(.5,0,.2,1)' }, { transform: `translate(${x}px, ${y}px) scale(${k})`, opacity: 1, offset: 0.86 }, { transform: `translate(${x}px, ${y}px) scale(${k})`, opacity: 0 }], { duration: 640, fill: 'forwards' }).then(() => {}), (async () => { await wait(530); sum.classList.remove('land'); spot.isConnected && spot.animate([{ transform: 'scale(1.28)' }, { transform: 'scale(.94)', offset: 0.5 }, { transform: 'none' }], { duration: 380, easing: 'ease-out' }); })()); }
+    await Promise.all(go); if (sum) sum.classList.remove('land'); this.setState({ intro: false });
   }
 
   /* ---------- growing and shrinking ---------- */
@@ -279,7 +289,7 @@ class App extends Component {
   layer() { // [its element, close it with its animation, what changes when it is swiped away]
     const s = this.state, go = (on, ref, close, change) => on && [ref, close, change];
     return go(s.noting, 'noteBox', () => this.keepNote(), () => ({ noting: null, note: s.noting.text.trim().replace(/\s+/g, ' ').slice(0, 40) })) || go(s.splitting, 'splitBox', () => this.keepSplit(), () => ({ splitting: false })) || go(s.done, 'doneBox', () => this.closeDone(), null)
-      || go(s.rep, 'repForm', () => this.hide({ rep: null }, 'repForm'), () => ({ rep: null })) || go(s.reps, 'repBox', () => this.hide({ reps: false }, 'repBox'), () => ({ reps: false })) || go(s.settings, 'setBox', () => this.closeSettings(), () => ({ settings: false })) || go(s.lending, 'lendBox', () => this.hide({ lending: false }, 'lendBox'), () => ({ lending: false })) || go(s.add, 'addBox', () => this.closeAdd(), () => ({ add: false, editing: '' }))
+      || go(s.rep, 'repForm', () => this.hide({ rep: null }, 'repForm'), () => ({ rep: null })) || go(s.reps, 'repBox', () => this.hide({ reps: false }, 'repBox'), () => ({ reps: false })) || go(s.act, 'actBox', () => this.hide({ act: false }, 'actBox'), () => ({ act: false })) || go(s.settings, 'setBox', () => this.closeSettings(), () => ({ settings: false })) || go(s.lending, 'lendBox', () => this.hide({ lending: false }, 'lendBox'), () => ({ lending: false })) || go(s.add, 'addBox', () => this.closeAdd(), () => ({ add: false, editing: '' }))
       || go(s.pal, 'palBox', () => this.hide({ pal: null }, 'palBox'), () => ({ pal: null })) || go(s.owed, 'oweBox', () => this.hide({ owed: false }, 'oweBox'), () => ({ owed: false })) || go(s.dayOn, 'dayBox', () => this.hide({ dayOn: '', open: '' }, 'dayBox'), () => ({ dayOn: '', open: '' })) || go(s.search, 'findBox', () => this.hide({ search: false, open: '' }, 'findBox'), () => ({ search: false, open: '' }))
       || go(s.months, 'monBox', () => this.hide({ months: false }, 'monBox'), () => ({ months: false })) || go(s.detail, 'detBox', () => this.closeDetail(), () => ({ detail: '', open: '' })) || go(s.analyst, 'anBox', () => this.goHome(), () => ({ analyst: false })) || null;
   }
@@ -337,6 +347,7 @@ class App extends Component {
       ${s.add && this.adder(s, Data.list)}
       ${s.lending && this.lender(s)}
       ${s.settings && this.options(s)}
+      ${s.act && this.acting(s)}
       ${s.reps && this.repeating(s)}
       ${s.rep && this.repPage(s)}
       ${s.done && this.finished(s)}
@@ -344,7 +355,7 @@ class App extends Component {
       ${s.noting && this.noter(s)}
       ${s.coin && html`<canvas class="coin" aria-hidden="true" style=${{ left: s.coin.x + 'px' }} ref=${(e) => { if (e) { this.coinEl = e; e.zoom = s.s; } }}></canvas>`}
       ${s.toast && html`<div class=${'toast' + (over ? ' low' : '')} key=${s.toast.id} role="status"><span>${s.toast.text}</span>${s.toast.undo && html`<button onClick=${() => { s.toast.undo(); this.setState({ toast: null }); }}>Undo</button>`}</div>`}
-      ${s.intro && html`<div class="sheet intro" ref=${(e) => { if (e) this.introBox = e; }}><canvas aria-hidden="true" ref=${(e) => { if (e) this.introEl = e; }}></canvas></div>`}
+      ${s.intro && html`<div class="sheet intro" key="metal" ref=${(e) => { if (e) this.introBox = e; }}><img alt="" src=${METAL()[0].src} ref=${(e) => { if (e) this.plateEl = e; }} /></div><canvas class="silver" key="silver" width="900" height="900" aria-hidden="true" ref=${(e) => { this.introEl = e; }}></canvas>`}
     </div>`;
   }
   adder(s, all) {
@@ -489,10 +500,28 @@ class App extends Component {
         ${!Data.second && Data.online && html`<div class="knob" data-in><span>Notifications<small>${Data.canPush() ? 'If you forget a day, and when totals are ready' : 'Open Kharcha from your Home Screen to use these'}</small></span>${Data.canPush() && html`<button class=${'flick' + (Data.pushed ? ' on' : '')} role="switch" aria-checked=${Data.pushed} aria-label="Notifications" onClick=${() => this.push()}><i></i></button>`}</div>`}
         ${!Data.second && html`<div class="knob" data-in><span>Light green Add screen<small>${Data.addLight ? 'It is light green' : 'It is dark green now'}</small></span><${Flick} on=${Data.addLight} label="Light green Add screen" onClick=${() => { Data.addLight = !Data.addLight; this.forceUpdate(); }} /></div>
         <div class="knob" data-in><span>Prints on Home<small>${Data.prints ? 'It has its own bar' : 'Its money is counted in Others'}</small></span><${Flick} on=${Data.prints} label="Prints on Home" onClick=${() => { Data.prints = !Data.prints; this.setState({ pick: this.favourite() }); }} /></div>
-        <button class="knob" data-in onClick=${(e) => this.show({ reps: true }, 'repBox', e.currentTarget, 34)}><span>Repeats<small>${(Data.repeats || []).length ? people(Data.repeats.map((r) => r.name)) : 'Things that add themselves every month'}</small></span><${Icon} size=${20} w=${3.2} d="M9 5l7 7-7 7" /></button>`}
+        <button class="knob" data-in onClick=${(e) => this.show({ reps: true }, 'repBox', e.currentTarget, 34)}><span>Repeats<small>${(Data.repeats || []).length ? people(Data.repeats.map((r) => r.name)) : 'Things that add themselves every month'}</small></span><${Icon} size=${20} w=${3.2} d="M9 5l7 7-7 7" /></button>
+        ${(Data.demo || Data.online) && html`<button class="knob" data-in onClick=${(e) => this.show({ act: true, tryIt: '' }, 'actBox', e.currentTarget, 34)}><span>Action button<small>Press it, say it, and it’s saved</small></span><${Icon} size=${20} w=${3.2} d="M9 5l7 7-7 7" /></button>`}`}
         <p class="state" data-in role="status">${Data.second ? '' : s.trouble || sync}</p>
         ${!Data.second && Data.online && Data.signedIn && html`<button class="out" data-in onClick=${() => { if (!s.sure) return this.setState({ sure: true }); this.setState({ ...this.home(), sure: false }); Data.logout(); }}>${s.sure ? (n ? 'Tap again. Unsaved changes will be lost' : 'Tap again to sign out') : 'Sign out'}</button>`}
       </div>
+    </section>`;
+  }
+  async copy(what) { // the key is made once, and can only add. iPhone lets it be copied while it is still on its way
+    const told = (t) => { this.setState({ copied: { what, t } }); clearTimeout(this.uncopy); this.uncopy = setTimeout(() => this.setState({ copied: null }), 2200); }; if (Data.demo) return told('Only in the app'); if (this.copying) return; this.copying = true; let bad = ''; const text = async () => { if (what === 'link') return Data.link; if (!Data.sayKey) bad = await Data.makeKey(); if (bad) throw new Error(bad); return Data.sayKey; };
+    try { if (what === 'link' || Data.sayKey) await navigator.clipboard.writeText(await text()); else await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text().then((t) => new Blob([t], { type: 'text/plain' })) })]); } catch (_) { bad = bad || (Data.sayKey || what === 'link' ? 'again' : 'offline'); }
+    this.copying = false; if (bad && bad !== 'again') this.say(SAY[bad] || SAY.bad_request); else told(bad ? 'Tap once more' : 'Copied');
+  }
+  acting(s) {
+    const r = s.tryIt.trim() ? C.read(s.tryIt, Data.today, {}) : null, when = (d) => (d === Data.today ? '' : d === C.addDays(Data.today, -1) ? ', yesterday' : ', ' + C.shortDate(d));
+    return html`<section class="sheet detail side dim acting" role="dialog" aria-modal="true" aria-label="Action button" ref=${(e) => { if (e) this.actBox = e; }}>
+      <div class="top"><button class="ring" aria-label="Back" onClick=${() => this.hide({ act: false }, 'actBox')}><${Icon} w=${3} d="M14.500 5l-7 7 7 7" /></button></div>
+      <div class="hero"><${Drawing} name="Button" hue=${ON_DEEP} h=${s.H} dark=${s.dark + "-" + Data.second + tint() + s.inked} zoom=${s.s} /><div class="cap"><span class="name big">Just<br />say it</span></div></div>
+      <div class="write" data-in><input id="try" aria-label="Try what you would say" placeholder="Try it here" maxlength="200" autocomplete="off" autocorrect="off" enterkeyhint="done" value=${s.tryIt} onInput=${(e) => this.setState({ tryIt: e.target.value })} onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } }} />${s.tryIt && html`<button class="ring" aria-label="Clear" onClick=${() => this.setState({ tryIt: '' })}><${Icon} size=${20} w=${3.2} d="M6 6l12 12M18 6L6 18" /></button>`}</div>
+      <div class="list" data-in>${!r ? html`<div class="tries swap" key="tries">${['uh chai 30, no wait, 20', 'petrol 500 cash yesterday', 'netflix 12 on card', 'samosa 30 and auto 60'].map((t) => html`<button key=${t} onClick=${() => this.setState({ tryIt: t })}>${t}</button>`)}</div>` : r.ask ? html`<p class="tip swap" key="ask">${r.ask.replace(/ Nothing was saved\.$/, '')}</p>` : r.items.map((e, i) => html`<div class="debt swap" key=${i + e.name + e.cat}><div class="who"><span class="ring"><${Pic} cat=${e.cat} size=${22} /></span><span><strong>${e.name}</strong><small>${(e.name === e.cat ? '' : e.cat + ', ') + e.pay + when(e.d)}</small></span><b>${C.money(e)}</b></div></div>`)}
+      ${r && !r.ask && html`<p class="tip" key="undo">Nothing is saved here. With the button, say “undo” to take back the last one.</p>`}</div>
+      <p class="for" data-in>For the shortcut</p>
+      <div class="copies" data-in>${['link', 'key'].map((w) => { const t = s.copied && s.copied.what === w ? s.copied.t : 'Copy ' + w; return html`<button key=${w} class=${'copy-' + w} onClick=${() => this.copy(w)}><span class="swap" key=${t}>${t}</span></button>`; })}</div>
     </section>`;
   }
   repFirst(day) { const t = Data.today, m = t.slice(0, 7), d = C.onDay(m, day); return d >= t ? d : C.onDay(C.addMonths(m, 1), day); } // a day that has already passed starts next month

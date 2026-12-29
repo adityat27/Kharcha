@@ -3,7 +3,7 @@
 (function () {
 'use strict';
 const C = window.Core, NAME = 'kharcha', API = (window.KHARCHA && window.KHARCHA.API_URL) || '', NEEDS = 3; // the version of the Google script this app needs
-const blank = () => ({ entries: [], ops: [], rev: 0, set: { up: 0, pocket: 0, learn: {} }, key: '', seen: '', look: 'light', addLight: false, mochaDark: false, sort: 'new', push: '', script: 0 });
+const blank = () => ({ entries: [], ops: [], rev: 0, set: { up: 0, pocket: 0, learn: {} }, key: '', seen: '', look: 'light', addLight: false, mochaDark: false, sort: 'new', push: '', script: 0, say: '' });
 let S; try { S = { ...blank(), ...JSON.parse(localStorage.getItem(NAME) || '{}') }; } catch (_) { S = blank(); }
 // Money a friend owes you that was never an expense. It is kept on the Sheet's hidden tab, which no total ever counts, and its id says which page it belongs to.
 const lent = (e) => /^lent-/.test(e.id);
@@ -83,6 +83,8 @@ async function pushOff() {
   try { await call({ a: 'push', key: S.key, end }); const s = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); if (s) await s.unsubscribe(); } catch (_) {}
 }
 
+async function makeKey() { const key = S.key, r = await call({ a: 'sayKey', key }); if (r.error) return r.error; if (key !== S.key) return 'key'; S.say = r.sayKey; save(); return ''; } // for the Action button: it can only add, and undo what it just added
+
 window.Data = {
   get today() { return C.of(new Date()); },
   get list() { return seenList || (seenList = S.entries.filter((e) => !lent(e) && !!e.sec === second)); }, // only ever one page at a time
@@ -98,6 +100,7 @@ window.Data = {
   get addLight() { return !!S.addLight; }, set addLight(v) { S.addLight = !!v; save(); }, get mochaDark() { return !!S.mochaDark; }, set mochaDark(v) { S.mochaDark = !!v; save(); }, get sort() { return S.sort || 'new'; }, set sort(v) { S.sort = v; save(); },
   get seen() { return S.seen; }, set seen(d) { S.seen = d; save(); },
   get online() { return !!API; }, get signedIn() { return !!S.key; }, get status() { return status; }, get full() { return full; }, get waiting() { return S.ops.length; }, get pushed() { return !!S.push; },
+  get link() { return API; }, get sayKey() { return S.say || ''; }, makeKey,
   sync, login, logout, canPush, pushOn, pushOff
 };
 })();

@@ -20,8 +20,9 @@ button { font: inherit; color: inherit; border: 0; padding: 0; background: none;
 h1, h2, p { margin: 0; }
 .framed, .framed body { background: var(--out); }
 #app { position: absolute; inset: 0; overflow: hidden; }
-#first { position: absolute; inset: 0; z-index: 1; background: #97ea63; } /* the rupee of the opening picture, kept in place until the app is ready */
-#first img { position: absolute; left: 50%; top: 50%; width: calc((100vw + 1px) * .923077); transform: translate(-50%, -50%); }
+#first { position: absolute; inset: 0; z-index: 1; overflow: hidden; background: #5fb32c; } /* the metal of the opening picture, kept in place until the app is ready */
+#first img { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: calc((100vw + 1px) * 2.461538); }
+#first .r { width: calc((100vw + 1px) * .769231); }
 .stage { position: absolute; left: 0; top: 0; width: 390px; transform-origin: 0 0; background: var(--ground); overflow: hidden; }
 .stage.round, .round > .sheet { border-radius: 44px; }
 .stage.busy { pointer-events: none; }
@@ -236,6 +237,15 @@ nav.an .plus { background: var(--night); color: var(--bright); }
 .pal .cap .amt { font-size: 40px; }
 .pal .list { margin-top: 18px; }
 .allofit { height: 62px; margin-top: 10px; border-radius: 31px; background: var(--lift); font-size: 18px; font-weight: 700; animation: say .4s var(--smooth); }
+.side.acting .top + .hero { height: 196px; margin-top: -46px; }
+.acting .write { margin-top: 8px; }
+.acting .list { margin-top: 12px; padding-bottom: 12px; }
+.tries { display: flex; flex-wrap: wrap; gap: 8px; }
+.tries button { height: 46px; padding: 0 18px; border-radius: 23px; background: var(--lift); font-size: 16px; font-weight: 500; }
+.debt.swap { display: flex; }
+.for { flex: none; margin: 8px 4px 10px; font-size: 16px; font-weight: 600; }
+.copies { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.copies button { height: 58px; border-radius: 29px; background: var(--bright); color: var(--night); font-size: 17px; font-weight: 700; }
 .finder .hero { height: 196px; }
 .side.repform .top + .hero { height: 132px; margin-top: -46px; }
 .repform form { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -341,7 +351,9 @@ button.knob { width: 100%; text-align: left; }
 
 /* opening */
 .intro { background: var(--bright); }
-.intro canvas { position: absolute; left: 15px; top: 50%; width: 360px; height: 250px; margin-top: -125px; }
+.intro img { position: absolute; left: 50%; top: 50%; width: 960px; height: 960px; max-width: none; margin: -480px 0 0 -480px; will-change: transform, opacity; }
+.silver { position: absolute; left: 45px; top: 50%; width: 300px; height: 300px; margin-top: -150px; pointer-events: none; will-change: transform; }
+.total.land .roll > span:first-child { opacity: 0; }
 /* while the colours change, nothing else may fade on its own, or buttons lag behind the background */
 .flip *, .flip *::before { transition: none !important; }
 ::view-transition { pointer-events: none; }

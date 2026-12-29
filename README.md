@@ -13,7 +13,7 @@ A monthly expense tracker for one person, drawn in chalk. Totals for the week, t
 | `config.js` | The link to the Google script |
 | `app/core.js` | Dates and every sum |
 | `app/data.js` | Saves on the phone and syncs with the Sheet |
-| `app/first.js`, `app/rupee.png` | Keeps the ₹ in place while the app opens |
+| `app/first.js`, `app/plate.jpg`, `app/silver.webp`, `app/turning.webp` | Keeps the ₹ in place while the app opens |
 | `app/chalk.js`, `app/pictures.js` | The chalk brush and the drawings |
 | `app/app.js`, `app/style.css`, `app/art.js` | The screens and small icons |
 | `sw.js` | Opens without internet, and shows notifications. Raise its number with every new version |
