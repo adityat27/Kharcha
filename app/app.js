@@ -41,10 +41,23 @@ const Icon = ({ d, size = 24, w = 2.6 }) => html`<svg width=${size} height=${siz
 const Pic = ({ cat, size = 20 }) => { const p = A.ART[cat]; return html`<svg class="pic" width=${size} height=${size} viewBox="0 0 100 100" aria-hidden="true"><path d=${p.a} fill="currentColor" />${p.s && html`<path d=${p.s} fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" />`}${p.c && html`<path class="cf" d=${p.c} />`}${p.k && html`<path class="cs" d=${p.k} stroke-width="9" stroke-linecap="round" stroke-linejoin="round" />`}</svg>`; }; // the parts cut out are painted in the colour behind (--cut). iPhone loses masks when things shrink to nothing
 const wide = {}; // how wide each digit is, so numbers sit as tightly as normal text
 const width = (ch, weight) => { const k = weight + ch; if (!(k in wide)) { const c = (width.c = width.c || document.createElement('canvas').getContext('2d')); c.font = weight + ' 100px Rubik'; wide[k] = c.measureText(ch).width / 100; } return wide[k]; };
-const Roll = ({ text, weight = 800, tight = 0.03 }) => html`<span class="roll" role="text" aria-label=${text}>${[...text].map((ch, i) => { const at = text.length - i; return html`<span key=${at} aria-hidden="true" style=${{ width: (width(ch, weight) - tight).toFixed(3) + 'em' }}>${/\d/.test(ch) ? html`<i style=${{ transform: `translateY(${-ch * 10}%)`, transitionDelay: at * 22 + 'ms' }}>${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => html`<b>${n}</b>`)}</i>` : ch}</span>`; })}</span>`;
+const Roll = ({ text, weight = 800, tight = 0.03, coin }) => html`<span class="roll" role="text" aria-label=${text}>${[...text].map((ch, i) => { const at = text.length - i; if (coin && ch === '₹') return html`<span key=${at} class="coin" aria-hidden="true">₹<u></u></span>`; return html`<span key=${at} aria-hidden="true" style=${{ width: (width(ch, weight) - tight).toFixed(3) + 'em' }}>${/\d/.test(ch) ? html`<i style=${{ transform: `translateY(${-ch * 10}%)`, transitionDelay: at * 22 + 'ms' }}>${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => html`<b>${n}</b>`)}</i>` : ch}</span>`; })}</span>`;
 
-// the opening, made in Blender: the metal plate, the silver rupee, and 28 pictures of it turning
-const HERE = new URL('.', document.currentScript.src), METAL = () => METAL.all || (METAL.all = ['plate.jpg', 'silver.webp', 'turning.webp'].map((f) => { const i = new Image(); i.src = new URL(f, HERE).href; return i; }));
+// the opening, from Blender: the metal plate, a still of the silver rupee, and spin.js, which draws it live
+const HERE = new URL('.', document.currentScript.src), METAL = () => METAL.all || (METAL.all = ['plate.jpg', 'silver.webp'].map((f) => { const i = new Image(); i.src = new URL(f, HERE).href; return i; }));
+/** The live rupee: { canvas, spin(ms), fast() }, or null where the phone can't. It gets its own thread, so the app can never make it stutter. */
+async function silver() {
+  const make = () => { const c = document.createElement('canvas'); c.width = c.height = 900; return c; }, src = new URL('spin.js', HERE).href;
+  const own = window.Worker && make().transferControlToOffscreen && await new Promise((r) => {
+    let w; const no = () => { if (w) w.terminate(); r(null); }, late = setTimeout(no, 1800); try { w = new Worker(src); const canvas = make(), off = canvas.transferControlToOffscreen(); w.onerror = () => { clearTimeout(late); no(); };
+      w.onmessage = ({ data }) => { if (data === 'no') { clearTimeout(late); no(); } if (data === 'ready') { clearTimeout(late); r({ canvas, show: () => w.postMessage({ show: 1 }), fast: () => w.postMessage({ fast: 4 }), end: () => w.terminate(), spin: (ms) => new Promise((done) => { const t = setTimeout(done, ms + 900); w.onmessage = (e) => { if (e.data === 'done') { clearTimeout(t); done(); } }; w.postMessage({ go: ms }); }) }); } }; w.postMessage({ canvas: off }, [off]); } catch (_) { clearTimeout(late); no(); }
+  });
+  if (own) return own;
+  try { // no thread here: draw it on the page
+    if (!window.Spin) await new Promise((r, x) => { const e = document.createElement('script'); e.src = src; e.onload = r; e.onerror = x; document.head.append(e); }); const canvas = make(), draw = await window.Spin(canvas); let speed = 1; draw(0);
+    return { canvas, show: () => draw(0), fast: () => { speed = 4; }, end() {}, spin: (ms) => new Promise((done) => { let t = 0, last = 0; const tick = (n) => { if (last) t += (n - last) * speed; last = n; draw(Math.min(1, t / ms)); if (t < ms) requestAnimationFrame(tick); else done(); }; requestAnimationFrame(tick); }) };
+  } catch (_) { return null; }
+}
 
 class Drawing extends Component { // a chalk picture that is rubbed out and drawn again when it changes
   componentDidMount() { const p = this.props; if (p.wait) return; Chalk.show(this.el, p.name, p.hue, { still: still() || p.instant, wipe: false }); if (p.ride) drive(this.el, p.ride); }
@@ -73,6 +86,7 @@ class App extends Component {
   constructor() {
     super();
     this.state = { kind: 'month', pick: this.favourite(), dark: Data.look === 'dark', intro: !still() && !this.locked(), ready: still(), quiet: false, warp: false, slid: '', coin: null, inked: 0, settings: false, done: null, again: 0, ride: '', monthly: false, view: 'cal', cal: '', dayOn: '', search: false, q: '', pal: null, palMode: 'more', palAmt: '', palFor: '', reps: false, rep: null, toast: null, sorting: false, editing: '', add: false, analyst: false, detail: '', month: '', months: false, owed: false, noting: null, splitting: false, lending: false, friend: '', lendAmt: '', lendFor: '', note: '', day: Data.today, who: [], all: false, tick: '', cat: 'Food', pay: 'UPI', typed: '', gone: '', busy: false, open: '', pop: null, ...this.size() };
+    if (this.state.intro) this.metal = silver();
     this.dark = Data.look === 'dark'; root.classList.toggle('dark', this.dark); this.day = Data.today;
     Data.listen(() => this.forceUpdate());
   }
@@ -135,16 +149,22 @@ class App extends Component {
     this.setState({ ...this.home(), ready: true, busy: false }); setTimeout(() => root.classList.remove('flip'), 60);
   }
   async opening() { // the metal rupee of the opening picture is already there. It turns, the light goes round the metal, and it becomes the rupee of your total
-    const first = document.getElementById('first'), [plate, big, turn] = METAL(), ok = await Promise.race([Promise.all([plate, big, turn].map((i) => i.decode())).then(() => true, () => false), new Promise((r) => setTimeout(() => r(false), 2500))]);
-    const c = this.introEl && this.introEl.getContext('2d'); if (ok && c) c.drawImage(big, 0, 0, 900, 900); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); if (first) first.remove();
-    if (ok && c) {
-      const spin = play(this.plateEl, [{ transform: 'rotate(0deg)' }, { transform: 'rotate(-64deg)' }], { duration: 1500, delay: 160, easing: 'cubic-bezier(.45,.05,.3,1)', fill: 'both' }); await wait(160);
-      await new Promise((done) => { let t = 0, last = 0, was = -1; const size = turn.naturalWidth / 6, tick = (now) => { if (!this.introEl) return done(); if (last) t += Math.min(50, now - last) * (hurry ? 4 : 1); last = now; const u = Math.min(1, t / 940), n = Math.round(u * 27); if (n !== was) { was = n; c.clearRect(0, 0, 900, 900); c.drawImage(turn, (n % 6) * size, Math.floor(n / 6) * size, size, size, 0, 0, 900, 900); } if (u < 1) requestAnimationFrame(tick); else done(); }; requestAnimationFrame(tick); });
+    const first = document.getElementById('first'), frame = () => new Promise((r) => requestAnimationFrame(r)), soon = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
+    const [live] = await Promise.all([soon(this.metal, 2600), soon(Promise.all(METAL().map((i) => i.decode().catch(() => {}))), 2500)]), box = this.introEl; if (!box) return; await frame(); await frame(); if (first) first.remove();
+    let spun = Promise.resolve();
+    if (live) { // the still hands over to the live one, then everything moves by itself: nothing here waits for the app
+      this.live = live; box.append(live.canvas); live.show(); const eye = document.createElement('canvas'); eye.width = eye.height = 24; const look = eye.getContext('2d', { willReadFrequently: true }), seen = () => { look.clearRect(0, 0, 24, 24); look.drawImage(live.canvas, 0, 0, 24, 24); return look.getImageData(0, 0, 24, 24).data.some((v, i) => i % 4 === 3 && v > 200); };
+      for (let i = 0; i < 60 && !seen(); i++) await frame(); await frame(); await frame(); box.querySelector('img').style.visibility = 'hidden'; // never hide the still before the live one is really on the screen
+      play(this.plateEl, [{ transform: 'rotate(0deg)' }, { transform: 'rotate(-64deg)' }], { duration: 1650, easing: 'cubic-bezier(.45,.05,.3,1)', fill: 'both' }); if (hurry) live.fast(); spun = live.spin(1050); await Promise.race([spun, wait(980)]);
     }
-    const sum = this.totalEl; if (sum) sum.classList.add('land'); this.setState({ ready: true }); await new Promise((r) => requestAnimationFrame(r)); const spot = sum && sum.querySelector('.roll > span'), go = [this.clip(this.introBox, this.boardEl, false, 36), play(this.plateEl, [{ opacity: 1 }, { opacity: 1, offset: 0.12 }, { opacity: 0, offset: 0.62 }, { opacity: 0 }], { duration: 500, fill: 'forwards' })];
-    if (spot && this.introEl) { const a = this.introEl.getBoundingClientRect(), b = spot.getBoundingClientRect(), S = this.state.s, k = (b.height * 0.62) / (a.height * 0.7), x = (b.left + b.width * 0.5 - a.left - a.width * 0.5) / S, y = (b.top + b.height * 0.52 - a.top - a.height * 0.5) / S; // it lifts a little, then drops into its place
-      go.push(play(this.introEl, [{ transform: 'none', easing: 'cubic-bezier(.4,0,.6,1)' }, { transform: `translate(${x * 0.18}px, ${y * 0.3}px) scale(1.06)`, offset: 0.24, easing: 'cubic-bezier(.5,0,.2,1)' }, { transform: `translate(${x}px, ${y}px) scale(${k})`, opacity: 1, offset: 0.86 }, { transform: `translate(${x}px, ${y}px) scale(${k})`, opacity: 0 }], { duration: 640, fill: 'forwards' }).then(() => {}), (async () => { await wait(530); sum.classList.remove('land'); spot.isConnected && spot.animate([{ transform: 'scale(1.28)' }, { transform: 'scale(.94)', offset: 0.5 }, { transform: 'none' }], { duration: 380, easing: 'ease-out' }); })()); }
-    await Promise.all(go); if (sum) sum.classList.remove('land'); this.setState({ intro: false });
+    const sum = this.totalEl; if (sum) sum.classList.add('land'); this.setState({ ready: true }); await frame(); const spot = sum && sum.querySelector('.coin u'), go = [this.fold()];
+    if (spot && this.introEl) { const a = box.getBoundingClientRect(), b = spot.getBoundingClientRect(), S = this.state.s, k = b.width / a.width, x = (b.left + b.width * 0.5 - a.left - a.width * 0.5) / S, y = (b.top + b.height * 0.5 - a.top - a.height * 0.5) / S; // it lifts a little, then drops into its place in the total and stays there
+      go.push(play(box, [{ transform: 'translate(0px, 0px) scale(1)', opacity: 1, easing: 'cubic-bezier(.4,0,.6,1)' }, { transform: `translate(${x * 0.18}px, ${y * 0.3}px) scale(1.06)`, opacity: 1, offset: 0.26, easing: 'cubic-bezier(.5,0,.15,1)' }, { transform: `translate(${x}px, ${y}px) scale(${k})`, opacity: 1, offset: 0.8 }, { transform: `translate(${x}px, ${y}px) scale(${k})`, opacity: 0 }], { duration: 720, fill: 'forwards' }), (async () => { await wait(560); sum.classList.remove('land'); if (spot.isConnected) spot.animate([{ scale: '1.16' }, { scale: '.96', offset: 0.5 }, { scale: '1' }], { duration: 380, easing: 'ease-out' }); })()); }
+    await Promise.all([...go, spun]); if (sum) sum.classList.remove('land'); if (live) live.end(); this.live = null; this.setState({ intro: false });
+  }
+  async fold() { // the metal folds into the big card. Four boxes slide inside each other, which the phone can do at its full speed. Cutting out a shape would not be
+    const [a, b, c, d] = this.folds, q = this.rect(this.boardEl), O = 16, t = q.t + O, f = q.b + O, w = this.box.offsetWidth + 2 * O, k = (w - q.l - q.r - 2 * O) / w, x = (q.l - q.r) / 2, how = { duration: 600, easing: SMOOTH, fill: 'both' }, move = (el, y, more = '') => play(el, [{ transform: 'translate(0px, 0px) scale(1, 1)' }, { transform: `translate(${more || '0px'}, ${y}px) scale(${el === a ? k : 1}, 1)` }], how);
+    await Promise.all([move(a, 0, x + 'px'), move(b, t), move(c, -(t + f)), move(d, f), play(this.plateEl.parentNode, [{ opacity: 1 }, { opacity: 1, offset: 0.1 }, { opacity: 0, offset: 0.55 }, { opacity: 0 }], { duration: 600, fill: 'both' }), play(a, [{ opacity: 1 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], { duration: 680, fill: 'both' })]);
   }
 
   /* ---------- growing and shrinking ---------- */
@@ -280,7 +300,7 @@ class App extends Component {
     const s = this.state, x = e.clientX, y = e.clientY, last = this.tapped, now = Date.now(); this.tapped = { x, y, t: now }; if ((e.target.closest && e.target.closest('.stage')) || !(this.sp || s.busy || s.intro)) return;
     if (this.sp && this.sp.rect) { const r = this.sp.rect; if (x > r.left - 4 && x < r.right + 4 && y > r.top - 4 && y < r.bottom + 4) return this.theme(); }
     if (last && now - last.t < 380 && Math.hypot(last.x - x, last.y - y) < 34) return; // a double tap by accident is still one tap
-    const mine = (this.queued = {}); hurry = true; [...pauses].forEach((go) => go()); moving.forEach((a) => { a.playbackRate = 4; }); if (this.sp) await this.sp.done();
+    const mine = (this.queued = {}); hurry = true; [...pauses].forEach((go) => go()); moving.forEach((a) => { a.playbackRate = 4; }); if (this.live) this.live.fast(); if (this.sp) await this.sp.done();
     for (let i = 0; i < 90 && (this.state.busy || this.state.intro); i++) await new Promise((r) => setTimeout(r, 16)); hurry = false; if (this.queued !== mine) return;
     const el = document.elementFromPoint(x, y), b = el && el.closest('button, h1.total'); if (b) b.click();
   }
@@ -322,7 +342,7 @@ class App extends Component {
       ${s.warp && html`<canvas class="space-cv" aria-hidden="true" ref=${(e) => { if (e) { this.spaceEl = e; e.zoom = s.s; } }}></canvas>`}
       <main class="sheet" inert=${over || s.analyst} ref=${(e) => { if (e) this.mainEl = e; }}>
         <div class="top"><button class="say" aria-label=${say + ", choose a month"} ref=${(e) => { if (e) this.sayEl = e; }} onClick=${() => this.openMonths()}><span class="swap" key=${say}>${say}</span><${Icon} size=${18} w=${3.4} d="M5 9l7 7 7-7" /></button><button class="ring theme owes" ref=${(e) => { if (e) this.owedEl = e; }} aria-label=${'Who owes you, ' + owes.join(' and ')} onClick=${() => this.openOwed()}><${Icon} size=${23} w=${2.4} d="M9 11a3.500 3.500 0 1 0 0-7a3.500 3.500 0 0 0 0 7M2.500 20c0-3.800 2.900-6 6.500-6s6.500 2.200 6.500 6M16 4.300a3.500 3.500 0 0 1 0 6.400M18.500 14.600c1.900 .9 3 2.700 3 5.400" />${due.length > 0 && html`<span class="count" key=${due.length}>${due.length}</span>`}</button><button class="ring theme cog" aria-label="Settings" onClick=${(e) => this.openSettings(e.currentTarget)}><${Icon} size=${23} w=${2.6} d="M4 8h9M19 8h1M4 16h1M11 16h9M16 5.500a2.500 2.500 0 1 0 0 5a2.500 2.500 0 1 0 0-5M8 13.500a2.500 2.500 0 1 0 0 5a2.500 2.500 0 1 0 0-5" />${this.trouble() && html`<span class="dot2"></span>`}</button>${Data.second ? html`<button class="ring theme" key="lock" aria-label="Close this page" ref=${(e) => { if (e) this.lockEl = e; }} onClick=${() => this.leave()}><span class="turn"><${Icon} size=${22} d="M6.500 11h11a1.500 1.500 0 0 1 1.500 1.500v6a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 5 18.500v-6A1.500 1.500 0 0 1 6.500 11M8 11V8a4 4 0 0 1 8 0v3" /></span></button>` : html`<button class="ring theme" key="look" aria-label=${s.dark ? 'Light colours' : 'Dark colours'} ref=${(e) => { if (e) this.themeEl = e; }} onClick=${() => this.theme()}><span class="turn" key=${String(s.dark)}><${Icon} size=${22} d=${s.dark ? 'M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0M12 2.500v1.500M12 20v1.500M2.500 12H4M20 12h1.500M5.300 5.300l1 1M17.700 17.700l1 1M5.300 18.700l1-1M17.700 6.300l1-1' : 'M20 14.5A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z'} /></span></button>`}</div>
-        <h1 class="total" ref=${(e) => { if (e) this.totalEl = e; }} onClick=${() => this.knock()}><${Roll} text=${C.rs(go ? C.sum(now) : 0)} /></h1>
+        <h1 class="total" ref=${(e) => { if (e) this.totalEl = e; }} onClick=${() => this.knock()}><${Roll} coin text=${C.rs(go ? C.sum(now) : 0)} /></h1>
         <${Seg} label="Which days" options=${kinds(!past, C.daysIn(today.slice(0, 7)))} value=${s.kind} onPick=${(kind) => this.setState({ kind })} />
         <button class="board" aria-label=${'See every ' + pick + ' expense'} ref=${(e) => { if (e) this.boardEl = e; }} onClick=${() => this.openDetail(pick, this.boardEl, 36)}>
           <${Drawing} name=${pick} quiet=${s.quiet} again=${s.again} hue=${ON_DEEP} wait=${!go || s.intro} h=${s.H} dark=${s.dark + "-" + Data.second + tint() + s.inked} zoom=${s.s} />
@@ -355,7 +375,7 @@ class App extends Component {
       ${s.noting && this.noter(s)}
       ${s.coin && html`<canvas class="coin" aria-hidden="true" style=${{ left: s.coin.x + 'px' }} ref=${(e) => { if (e) { this.coinEl = e; e.zoom = s.s; } }}></canvas>`}
       ${s.toast && html`<div class=${'toast' + (over ? ' low' : '')} key=${s.toast.id} role="status"><span>${s.toast.text}</span>${s.toast.undo && html`<button onClick=${() => { s.toast.undo(); this.setState({ toast: null }); }}>Undo</button>`}</div>`}
-      ${s.intro && html`<div class="sheet intro" key="metal" ref=${(e) => { if (e) this.introBox = e; }}><img alt="" src=${METAL()[0].src} ref=${(e) => { if (e) this.plateEl = e; }} /></div><canvas class="silver" key="silver" width="900" height="900" aria-hidden="true" ref=${(e) => { this.introEl = e; }}></canvas>`}
+      ${s.intro && html`<div class="intro" key="metal" ref=${(e) => { if (e) this.folds = [e, e.firstChild, e.firstChild.firstChild, e.firstChild.firstChild.firstChild]; }}><div><div><div><div><img alt="" src=${METAL()[0].src} ref=${(e) => { if (e) this.plateEl = e; }} /></div></div></div></div></div><div class="silver" key="silver" aria-hidden="true" ref=${(e) => { this.introEl = e; }}><img alt="" src=${METAL()[1].src} /></div>`}
     </div>`;
   }
   adder(s, all) {

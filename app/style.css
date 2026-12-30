@@ -350,10 +350,19 @@ button.knob { width: 100%; text-align: left; }
 .analyst h2 + .move { margin-top: 26px; }
 
 /* opening */
-.intro { background: var(--bright); }
-.intro img { position: absolute; left: 50%; top: 50%; width: 960px; height: 960px; max-width: none; margin: -480px 0 0 -480px; will-change: transform, opacity; }
-.silver { position: absolute; left: 45px; top: 50%; width: 300px; height: 300px; margin-top: -150px; pointer-events: none; will-change: transform; }
-.total.land .roll > span:first-child { opacity: 0; }
+.intro, .intro > div, .intro > div > div, .intro > div > div > div { position: absolute; inset: 0; will-change: transform; } /* the metal, in boxes that fold it into the card */
+.intro { inset: -16px; pointer-events: none; will-change: transform, opacity; }
+.intro > div, .intro > div > div { overflow: hidden; border-radius: 36px; }
+.intro > div > div > div { background: var(--deep); }
+.intro > div > div > div > div { position: absolute; inset: 0; background: #5fb32c; will-change: opacity; }
+.intro img { position: absolute; left: 50%; top: 50%; width: 960px; height: 960px; max-width: none; margin: -480px 0 0 -480px; will-change: transform; }
+.silver { position: absolute; left: 45px; top: 50%; width: 300px; height: 300px; margin-top: -150px; pointer-events: none; will-change: transform, opacity; }
+.silver > * { position: absolute; inset: 0; width: 300px; height: 300px; }
+.total .coin { width: .69em; color: transparent; overflow: visible; } /* the silver rupee of the total */
+.coin u { position: absolute; left: 50%; top: 50%; width: 1em; height: 1em; margin: -.5em 0 0 -.52em; background: url(coin.webp) center / 100% 100% no-repeat; } /* polished steel on light, bright silver on dark */
+.dark:not(.sea) .coin u, .sea[data-tint=dark] .coin u { background-image: url(coin-dark.webp); }
+.sea .coin u { filter: saturate(.15); }
+.total.land .coin { opacity: 0; }
 /* while the colours change, nothing else may fade on its own, or buttons lag behind the background */
 .flip *, .flip *::before { transition: none !important; }
 ::view-transition { pointer-events: none; }
