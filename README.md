@@ -16,6 +16,7 @@ A monthly expense tracker for one person, drawn in chalk. Totals for the week, t
 | `app/first.js`, `app/plate.jpg`, `app/silver.webp`, `app/spin.js` | Keeps the ₹ in place while the app opens |
 | `app/chalk.js`, `app/pictures.js` | The chalk brush and the drawings |
 | `app/app.js`, `app/style.css`, `app/art.js` | The screens and small icons |
+| `view/`, `app/view.js` | A view-only version with its own code. It can't add, change or remove anything |
 | `sw.js` | Opens without internet, and shows notifications. Raise its number with every new version |
 
 The letters are Rubik (SIL Open Font License). Screens are drawn with Preact and HTM.

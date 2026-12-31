@@ -7,7 +7,7 @@
  * You can edit the Expenses tab by hand. The app picks your changes up the next time it opens.
  */
 var APP_URL = 'https://adityat27.github.io/Kharcha/';
-var VERSION = 4;
+var VERSION = 5;
 var CATS = ['Swiggy', 'Food', 'Fuel', 'Travel', 'Stationery', 'Prints', 'Entertainment', 'Others'];
 var HEAD = ['Date', 'What', 'Category', 'Amount', 'Currency', 'Paid with', 'Id', 'Updated', 'Rev', 'Check', 'Owed'];
 var TABS = ['Expenses', 'Page 2']; // the second one is hidden, and is never part of the totals or the notifications
@@ -15,7 +15,7 @@ var TABS = ['Expenses', 'Page 2']; // the second one is hidden, and is never par
 /* ---------- menu ---------- */
 
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('Kharcha').addItem('Set passcode', 'setPasscode').addItem('Refresh totals', 'refreshTotals').addToUi();
+  SpreadsheetApp.getUi().createMenu('Kharcha').addItem('Set passcode', 'setPasscode').addItem('Refresh totals', 'refreshTotals').addSeparator().addItem('Set view-only code', 'setViewCode').addItem('Turn off view-only', 'stopViewing').addToUi();
 }
 
 function setPasscode() {
@@ -27,6 +27,23 @@ function setPasscode() {
   props.setProperties({ sheet: SpreadsheetApp.getActive().getId(), salt: salt, pass: hash_(salt + pass), keys: '[]' }); // every phone has to sign in again
   book_ = null; rows_(); totals_(rows_().list); timers_();
   ui.alert('Passcode saved. Next: Deploy > New deployment, in the script editor.');
+}
+
+/** A second code, for someone who may only look. It opens the view-only app and nothing else. */
+function setViewCode() {
+  var ui = SpreadsheetApp.getUi(), props = PropertiesService.getScriptProperties(), r = ui.prompt('Set a view-only code', 'At least 6 letters or numbers, and not your own passcode. A new code signs out every view-only phone.', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  var code = r.getResponseText().trim();
+  if (!props.getProperty('pass')) { ui.alert('Please set your own passcode first.'); return; }
+  if (code.length < 6) { ui.alert('That is too short. Please use at least 6 letters or numbers.'); return; }
+  if (hash_(props.getProperty('salt') + code) === props.getProperty('pass')) { ui.alert('That is your own passcode, which opens everything. Please choose a different code.'); return; }
+  var salt = Utilities.getUuid(); props.setProperties({ viewSalt: salt, viewPass: hash_(salt + code), viewKeys: '[]' }); CacheService.getScriptCache().remove('viewTries');
+  ui.alert('View-only code saved. It works on ' + APP_URL + 'view/');
+}
+
+function stopViewing() {
+  var props = PropertiesService.getScriptProperties(); ['viewSalt', 'viewPass', 'viewKeys'].forEach(function (k) { props.deleteProperty(k); });
+  SpreadsheetApp.getUi().alert('View-only is off. Those phones can no longer see anything new, and sign out the next time they open it.');
 }
 
 function refreshTotals() { totals_(rows_().list); }
@@ -44,6 +61,8 @@ function doPost(e) {
 function answer_(q) {
   if (!q || typeof q !== 'object') return { error: 'bad_request' };
   if (q.a === 'login') return login_(q);
+  if (q.a === 'viewLogin') return viewLogin_(q);
+  if (q.a === 'view') return view_(q); // its keys are kept apart, so they are never accepted below this line
   if (!known_(q.key)) return { error: 'key' };
   if (q.a === 'push') return subscribe_(q);
   if (q.a === 'sayKey') { var k = Utilities.getUuid().replace(/-/g, ''); PropertiesService.getScriptProperties().setProperty('sayKey', hash_(k)); return { ok: true, sayKey: k }; } // a new one replaces the old
@@ -65,6 +84,33 @@ function login_(q) {
     var key = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''), keys = JSON.parse(props.getProperty('keys') || '[]');
     keys.push(hash_(key)); props.setProperty('keys', JSON.stringify(keys.slice(-6)));
     return { ok: true, key: key, v: VERSION };
+  } finally { lock.releaseLock(); }
+}
+
+/** Signing in to only look. Wrong tries here never lock the owner out. */
+function viewLogin_(q) {
+  var lock = LockService.getScriptLock(); if (!lock.tryLock(15000)) return { error: 'busy' };
+  try {
+    var props = PropertiesService.getScriptProperties(), cache = CacheService.getScriptCache(), tries = Number(cache.get('viewTries') || 0);
+    if (!props.getProperty('viewPass')) return { error: 'no_passcode' };
+    if (tries >= 5) return { error: 'wait' };
+    if (typeof q.pass !== 'string' || hash_(props.getProperty('viewSalt') + q.pass.trim()) !== props.getProperty('viewPass')) { cache.put('viewTries', String(tries + 1), 900); return { error: 'passcode' }; }
+    cache.remove('viewTries');
+    var key = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''), keys = JSON.parse(props.getProperty('viewKeys') || '[]');
+    keys.push(hash_(key)); props.setProperty('viewKeys', JSON.stringify(keys.slice(-3)));
+    return { ok: true, key: key };
+  } finally { lock.releaseLock(); }
+}
+
+/** What a view-only phone gets: the first tab, and only what it has to show. Nothing it sends is ever saved. */
+function view_(q) {
+  var props = PropertiesService.getScriptProperties();
+  if (typeof q.key !== 'string' || q.key.length !== 64 || JSON.parse(props.getProperty('viewKeys') || '[]').indexOf(hash_(q.key)) < 0) return { error: 'key' };
+  var lock = LockService.getScriptLock(); if (!lock.tryLock(15000)) return { error: 'busy' };
+  try {
+    var out = { rows: rows_().list.filter(function (r) { return r.page === 0; }).map(function (r) { return [r.d, r.name, r.cat, r.amt, r.cur, r.pay]; }), prints: !!JSON.parse(props.getProperty('settings') || '{}').prints }, mark = hash_(JSON.stringify(out));
+    if (q.mark === mark) return { ok: true, mark: mark, same: true };
+    out.ok = true; out.mark = mark; return out;
   } finally { lock.releaseLock(); }
 }
 
@@ -147,25 +193,39 @@ function say_(q) {
   var props = PropertiesService.getScriptProperties(); if (!props.getProperty('sayKey') || typeof q.key !== 'string' || hash_(q.key.trim()) !== props.getProperty('sayKey')) return 'This shortcut needs a new key. Nothing was saved.';
   var lock = LockService.getScriptLock(); if (!lock.tryLock(15000)) return 'Busy right now. Try again in a moment. Nothing was saved.';
   try {
-    var text = String(q.text || '').slice(0, 4000), set = JSON.parse(props.getProperty('settings') || '{}'), today = Utilities.formatDate(new Date(), set.tz || 'Asia/Kolkata', 'yyyy-MM-dd'), up = Date.now();
-    if (/^\W*undo\b/i.test(text)) {
-      var was = JSON.parse(props.getProperty('said') || 'null'); if (!was || up - was.at > 864e5) return 'Nothing to undo.';
-      sync_({ ops: was.ids.map(function (id) { return { id: id, up: up, del: true }; }), since: 1e15 }); props.deleteProperty('said'); return 'Removed ' + was.what + '.';
-    }
-    var ops = [], out = [], names = [], all = rows_(), gone = gone_(), kept = /^\s*20\d\d-\d\d-\d\dT[\d:.+Z-]+\s*\|/m.test(text); // what was said with no internet comes later, one line each, with its own time
-    (kept ? text.split('\n') : [text]).forEach(function (line) {
-      if (!line.trim()) return; var m = line.match(/^\s*((20\d\d-\d\d-\d\d)T[\d:.+Z-]+)\s*\|(.*)$/), id = 'say-' + (m ? m[1].replace(/\D/g, '').slice(0, 20) : Utilities.getUuid().slice(0, 18)), r = Reader_.read(m ? m[3] : line, m ? m[2] : today, set.learn);
-      if (r.ask) { out.push(r.ask); return; }
-      r.items.forEach(function (e, i) {
-        var one = id + '-' + i; if (all.byId[one] || gone.byId[one]) return; // sent twice
-        ops.push({ id: one, d: e.d, name: e.name, cat: e.cat, amt: e.amt, cur: e.cur, pay: e.pay, owed: [], up: up }); var what = e.name + ' ' + (e.cur === 'USD' ? '$' + (e.amt / 100).toFixed(2) : e.amt % 100 ? '₹' + (e.amt / 100).toFixed(2) : rs_(e.amt)); names.push(what);
-        out.push(what + '\n' + [e.cat === e.name ? '' : e.cat, e.pay, e.d === today ? '' : e.d === plus_(today, -1) ? 'yesterday' : Number(e.d.slice(8)) + ' ' + MONTHS[Number(e.d.slice(5, 7)) - 1].slice(0, 3)].filter(Boolean).join(', '));
-      });
+    var text = String(q.text || '').slice(0, 60000), set = JSON.parse(props.getProperty('settings') || '{}'), today = Utilities.formatDate(new Date(), set.tz || 'Asia/Kolkata', 'yyyy-MM-dd'), up = Date.now();
+    // The shortcut keeps every line, with its time, until it gets an answer that starts with "Kharcha:". So the same line can come twice, and many can come at once.
+    var stamp = /^\s*((20\d\d-\d\d-\d\d)T[\d:.]+(?:Z|[+-][\d:]+)?)\s*\|(.*)$/, kept = false, lines = [];
+    text.split(/\r?\n/).forEach(function (t) {
+      var m = t.match(stamp), last = lines[lines.length - 1];
+      if (m) { kept = true; lines.push({ id: 'say-' + m[1].replace(/\D/g, '').slice(0, 20), at: Date.parse(m[1]) || up, day: m[2], words: m[3].trim() }); } else if (last && t.trim()) last.words += ' ' + t.trim(); // you said "new line"
+      else if (/[^\s\W]|[^\x00-\x7f]/.test(t)) lines.push({ id: 'say-' + Utilities.getUuid().slice(0, 18), at: up, day: today, words: t.trim() });
     });
-    if (ops.length) { sync_({ ops: ops, since: 1e15 }); props.setProperty('said', JSON.stringify({ at: up, ids: ops.map(function (o) { return o.id; }), what: names.join(' and ') })); }
-    return out.join('\n') || 'Already saved.';
+    if (!lines.length) return kept ? 'Kharcha: nothing new.' : Reader_.read('', today, set.learn).ask;
+    var many = lines.length > 1, ops = [], out = [], asks = [], all = rows_(), gone = gone_(), was = JSON.parse(props.getProperty('said') || 'null');
+    lines.forEach(function (l) {
+      if (/^\W*undo\b/i.test(l.words)) { // takes back the last thing said before it
+        if (!was || was.at > l.at || l.at - was.at > 864e5) { out.push('Nothing to undo.'); return; }
+        was.ids.forEach(function (id) { var n = ops.length; ops = ops.filter(function (o) { return o.id !== id; }); if (ops.length === n) ops.push({ id: id, up: up, del: true }); });
+        out.push('Removed ' + was.what + '.'); was = null; return;
+      }
+      var r = Reader_.read(l.words, l.day, set.learn), ids = [], names = [], when = l.day === today ? '' : ', ' + near_(l.day, today);
+      if (r.ask) { asks.push(many || when || up - l.at > 3e5 ? 'Not saved: “' + l.words.slice(0, 80) + '”' + when + '. ' + r.ask.replace(/ Nothing was saved\.$/, '') : r.ask); return; }
+      r.items.forEach(function (e, i) {
+        var one = l.id + '-' + i, what = e.name + ' ' + (e.cur === 'USD' ? '$' + (e.amt / 100).toFixed(2) : e.amt % 100 ? '₹' + (e.amt / 100).toFixed(2) : rs_(e.amt));
+        if (gone.byId[one]) return; ids.push(one); names.push(what); if (all.byId[one] || ops.some(function (o) { return o.id === one; })) return; // sent twice
+        ops.push({ id: one, d: e.d, name: e.name, cat: e.cat, amt: e.amt, cur: e.cur, pay: e.pay, owed: [], up: up });
+        out.push(what + (many ? ', ' : '\n') + [e.cat === e.name ? '' : e.cat, e.pay, near_(e.d, today)].filter(Boolean).join(', '));
+      });
+      was = ids.length ? { at: l.at, ids: ids, what: names.join(' and ') } : null; // the same even when it is sent twice
+    });
+    for (var n = 0; n < ops.length; n += 500) sync_({ ops: ops.slice(n, n + 500), since: 1e15 });
+    if (was) props.setProperty('said', JSON.stringify(was)); else props.deleteProperty('said');
+    return (kept ? 'Kharcha: ' : '') + (asks.concat(out).join('\n') || (kept ? 'already saved.' : 'Already saved.'));
   } finally { lock.releaseLock(); }
 }
+
+function near_(d, today) { return d === today ? '' : d === plus_(today, -1) ? 'yesterday' : Number(d.slice(8)) + ' ' + MONTHS[Number(d.slice(5, 7)) - 1].slice(0, 3); }
 
 /* READER: made from app/core.js, so the app and the button read words the same way */
 var Reader_ = (function () {
