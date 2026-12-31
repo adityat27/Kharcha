@@ -368,3 +368,120 @@ button.knob { width: 100%; text-align: left; }
 ::view-transition { pointer-events: none; }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; } .pop { display: none; } }
+
+/* the page in Safari: a little iPhone shows the steps. Every scene only says where things are; they move there by themselves */
+.stage:has(> .hello) { background: var(--bright); }
+.guide { padding-bottom: calc(12px + var(--foot, 0px)); }
+.guide h2 { font-size: 34px; line-height: 1.02; margin-bottom: 14px; flex: none; }
+.gcard { flex: 1; min-height: 0; position: relative; overflow: hidden; border-radius: 40px; background: var(--night); }
+.gphone { position: absolute; left: 50%; bottom: 14px; width: 232px; height: 346px; margin-left: -116px; border: 6px solid var(--pale); border-radius: 42px; overflow: hidden; background: #28511a; font-size: 13px; font-weight: 600; color: var(--night); }
+.gphone > * { position: absolute; }
+.gphone svg, .guide svg { display: block; flex: none; }
+.ghome { left: 16px; bottom: 18px; display: grid; grid-template-columns: repeat(4, 38px); gap: 12px; }
+.ghome i { width: 38px; height: 38px; border-radius: 11px; background: #3f7a2a; }
+.ghome .slot { background: none; }
+.gpage, .gopen { inset: 0; background: var(--bright); text-align: center; }
+.gpage { transition: opacity .3s; }
+.gpage strong { position: absolute; left: 0; right: 0; top: 206px; font-size: 19px; font-weight: 800; }
+.gpage .gmark, .gopen .gmark { position: absolute; left: 67px; top: 108px; width: 86px; height: 86px; }
+.gphone img { display: block; width: 100%; height: 100%; border-radius: 24%; }
+.gmark.land img { opacity: 0; }
+.gmark img { transition: opacity .2s; }
+.gbar { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; gap: 6px; transition: opacity .3s .1s; }
+.gb { width: 34px; height: 34px; border-radius: 17px; background: var(--pale); display: grid; place-items: center; }
+.gmore, .gsh { transition: background .25s, color .25s, transform .35s var(--spring); }
+.gurl { flex: 1; height: 34px; border-radius: 17px; background: var(--pale); display: grid; place-items: center; font-size: 12px; }
+.g-old .gbar { left: 0; right: 0; bottom: 0; padding: 8px 10px 10px; flex-direction: column; background: var(--pale); }
+.g-old .gurl { flex: none; height: 26px; background: var(--mid); }
+.grow { display: flex; justify-content: space-between; align-items: center; padding: 0 8px; }
+.gsh { width: 32px; height: 32px; border-radius: 16px; display: grid; place-items: center; margin: -3px 0; }
+.g-dots .gmore, .g-menu .gmore, .g-sharebar .gsh { background: var(--night); color: var(--bright); transform: scale(1.12); }
+.gl { height: 34px; padding: 0 12px; border-radius: 12px; display: flex; align-items: center; justify-content: space-between; white-space: nowrap; transition: background .25s; }
+.gmenu { right: 10px; bottom: 50px; width: 136px; padding: 6px; border-radius: 20px; background: var(--pale); transform-origin: 90% 110%; transform: scale(.1); opacity: 0; transition: transform .45s var(--spring), opacity .18s; }
+.g-menu .gmenu, .g-share .gmenu { transform: none; opacity: 1; }
+.g-menu .gmenu .hot, .g-share .gmenu .hot, .g-find .gsheet .hot, .g-pick .gsheet .hot { background: var(--bright); }
+.gshade { inset: 0; background: #0b1f04; opacity: 0; transition: opacity .4s; }
+.g-sheet .gshade, .g-drag .gshade, .g-find .gshade, .g-pick .gshade, .g-form .gshade, .g-add .gshade { opacity: .55; }
+.gsheet, .gform { left: 0; right: 0; bottom: 0; height: 196px; border-radius: 26px 26px 0 0; background: var(--pale); transform: translateY(204px); transition: transform .6s cubic-bezier(.32, .72, 0, 1); }
+.g-sheet .gsheet, .g-drag .gsheet, .g-find .gsheet, .g-pick .gsheet, .g-form .gform, .g-add .gform { transform: none; }
+.gsheet u { position: absolute; left: 50%; top: 7px; width: 34px; height: 4px; margin-left: -17px; border-radius: 2px; background: #15340a40; }
+.gwin { position: absolute; left: 8px; right: 8px; top: 18px; bottom: 0; overflow: hidden; }
+.glist { position: relative; transition: transform .75s cubic-bezier(.22, 1, .36, 1); }
+.glist .gl { height: 38px; }
+.g-drag .glist, .g-find .glist, .g-pick .glist, .g-form .glist { transform: translateY(-72px); }
+.gtop { display: flex; justify-content: space-between; align-items: center; height: 30px; margin: 12px 12px 0 16px; }
+.gtop b { padding: 0 15px; height: 30px; line-height: 30px; border-radius: 15px; background: var(--bright); font-weight: 700; transition: transform .3s var(--spring), background .2s, color .2s; }
+.g-add .gtop b { transform: scale(.9); background: var(--night); color: var(--bright); }
+.gname { display: flex; align-items: center; gap: 12px; margin: 12px 16px; font-size: 16px; }
+.gname .gmark { width: 44px; height: 44px; }
+.gweb { display: flex; align-items: center; justify-content: space-between; margin: 0 10px; height: 44px; padding: 0 8px 0 12px; border-radius: 16px; background: #fff; font-size: 12.500px; white-space: nowrap; }
+.gweb em { width: 38px; height: 23px; border-radius: 12px; background: #3f7a2a; position: relative; }
+.gweb em::after { content: ''; position: absolute; right: 2px; top: 2px; width: 19px; height: 19px; border-radius: 10px; background: #fff; }
+.gicon { left: 0; bottom: 0; width: 44px; height: 44px; transform: translate(16px, 106px); transition: transform .6s cubic-bezier(.32, .72, 0, 1); }
+.g-form .gicon, .g-add .gicon { transform: translate(16px, -98px); }
+.g-land .gicon, .g-aim .gicon { transform: translate(113px, -65px) scale(.864); transition: transform .85s cubic-bezier(.34, 1.4, .5, 1); }
+.g-tap .gicon { transform: translate(113px, -65px) scale(.74); transition-duration: .2s; }
+.g-open .gicon { transform: translate(113px, -65px) scale(.864); opacity: 0; transition: transform .3s, opacity .1s .1s; }
+.g-land .gpage, .g-aim .gpage, .g-tap .gpage { opacity: 0; }
+.g-open .gpage { transition: none; opacity: 0; }
+.g-page .gpage { transition: none; }
+.gopen { border-radius: 40px; transform-origin: 135px calc(100% - 87px); transform: scale(.12); opacity: 0; }
+.g-open .gopen { transform: none; opacity: 1; transition: transform .7s cubic-bezier(.32, .72, 0, 1), opacity .12s; }
+.g-page .gopen { transform: none; }
+.g-open .gbar { opacity: 0; transition: none; }
+.gfinger { left: 0; bottom: 0; width: 38px; height: 38px; transform: translate(150px, -52px); transition: transform .62s cubic-bezier(.45, .05, .2, 1), opacity .25s; }
+.gfinger i { display: block; width: 100%; height: 100%; border-radius: 50%; background: #15340a59; box-shadow: 0 0 0 3px #fff, 0 3px 10px #0006; transition: transform .22s ease-out, background .2s; }
+.g-dots .gfinger { transform: translate(174px, -8px); }
+.g-old .gfinger { transform: translate(120px, -40px); }
+.g-old.g-sharebar .gfinger { transform: translate(91px, -6px); }
+.g-menu .gfinger, .g-share .gfinger { transform: translate(120px, -124px); }
+.g-sheet .gfinger { transform: translate(100px, -36px); }
+.g-drag .gfinger { transform: translate(100px, -132px); transition-duration: .75s; }
+.g-find .gfinger, .g-pick .gfinger { transform: translate(118px, -60px); }
+.g-form .gfinger, .g-add .gfinger { transform: translate(168px, -150px); }
+.g-land .gfinger { transform: translate(168px, -120px); opacity: 0; }
+.g-aim .gfinger, .g-tap .gfinger { transform: translate(122px, -62px); }
+.g-open .gfinger { transform: translate(122px, -62px); opacity: 0; }
+.g-dots .gfinger i, .g-share .gfinger i, .g-sharebar .gfinger i, .g-drag .gfinger i, .g-pick .gfinger i, .g-add .gfinger i, .g-tap .gfinger i { transform: scale(.7); background: #15340ab3; }
+.hello .gsteps { flex: none; list-style: none; margin: 12px 0 0; padding: 0; font-size: 17px; line-height: 1.2; }
+.gsteps li + li { margin-top: 6px; }
+.gsteps button { position: relative; overflow: hidden; width: 100%; min-height: 58px; padding: 8px 14px 8px 10px; border-radius: 29px; display: flex; align-items: center; gap: 12px; text-align: left; transition: background .4s; }
+.gsteps .on { background: var(--pale); }
+.gsteps u { position: absolute; inset: 0; background: #fff; transform-origin: 0 0; transform: scaleX(0); }
+.gsteps .on u { animation: gfill linear both; }
+.g-wait .gsteps .on u { animation: none; }
+@keyframes gfill { to { transform: none; } }
+.gn { position: relative; flex: none; width: 38px; height: 38px; border-radius: 19px; display: grid; place-items: center; background: #15340a24; font-size: 18px; font-weight: 800; transition: background .4s, color .4s, transform .5s var(--spring); }
+.on .gn { background: var(--night); color: var(--bright); transform: scale(1.06); }
+.gt { position: relative; min-width: 0; }
+.gt > span { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; white-space: nowrap; }
+.gt b { font-weight: 700; }
+.gt small { display: block; margin-top: 1px; font-size: 14px; }
+.gkey { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: var(--night); color: var(--pale); }
+.gfoot { position: relative; flex: none; height: 46px; margin-top: 4px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px; }
+.gfoot button { height: 44px; font-size: 15px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+.ghere { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; }
+.gfoot.mid .ghere { position: absolute; left: 184px; margin-left: -12px; }
+.ghere svg { animation: ghere 1s ease-in-out infinite alternate; }
+@keyframes ghere { from { transform: translateY(-5px); } to { transform: translateY(5px); } }
+.gother { font-size: 18px; font-weight: 500; margin: 0 0 14px !important; }
+.g-lines .gurl { position: relative; }
+.g-lines .gmore { position: absolute; left: 4px; top: 4px; width: 26px; height: 26px; border-radius: 13px; display: grid; place-items: center; }
+.g-lines .gmenu { left: 50px; right: auto; transform-origin: 14% 110%; }
+.gvm { position: absolute; left: 0; right: 0; top: 114px; bottom: 0; background: var(--pale); transition: opacity .3s; }
+.g-more .gvm .gl { background: var(--bright); }
+.g-find .gvm, .g-pick .gvm, .g-form .gvm { opacity: 0; }
+.g-more .gsheet, .g-lines.g-more .gsheet { transform: none; }
+.g-more .gshade { opacity: .55; }
+.g-lines .gfinger { transform: translate(84px, -58px); }
+.g-lines.g-dots .gfinger { transform: translate(48px, -8px); }
+.g-lines.g-menu .gfinger, .g-lines.g-share .gfinger { transform: translate(103px, -124px); }
+.g-lines.g-sheet .gfinger, .g-lines.g-more .gfinger { transform: translate(112px, -27px); }
+.g-lines.g-find .gfinger, .g-lines.g-pick .gfinger { transform: translate(118px, -60px); }
+.g-lines.g-form .gfinger, .g-lines.g-add .gfinger { transform: translate(168px, -150px); }
+.g-lines.g-land .gfinger { transform: translate(168px, -120px); }
+.g-lines.g-aim .gfinger, .g-lines.g-tap .gfinger, .g-lines.g-open .gfinger { transform: translate(122px, -62px); }
+.g-more .gfinger i { transform: scale(.7); background: #15340ab3; }
+.gfoot.left .ghere { position: absolute; left: 64px; flex-direction: row-reverse; }
+.gfoot.left button { margin-left: auto; }
+@media (prefers-reduced-motion: reduce) { .guide *, .guide *::after { transition: none !important; animation: none !important; } .gsteps .on u { transform: none; } }

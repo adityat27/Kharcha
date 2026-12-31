@@ -85,15 +85,63 @@ addEventListener('pointerdown', (ev) => {
   addEventListener('pointerup', up); addEventListener('pointercancel', up);
 }, { passive: true });
 
+/* ---------- the page in Safari: a little iPhone shows how to add Kharcha ----------
+   Each scene is a class name, and the stylesheet moves everything to its place. Only transform and opacity ever move. */
+const UA = navigator.userAgent, ISPHONE = /iPhone|iPad|iPod/.test(UA) || !!Data.guide;
+const SAFARI = !!Data.guide || (/Version\/\d/.test(UA) && !/CriOS|FxiOS|EdgiOS|OPT\/|GSA\//.test(UA)); // only Safari shows these buttons
+const SAFARI_NOW = +((UA.match(/Version\/(\d+)/) || [])[1] || 0), BAR = Data.guide || (SAFARI_NOW >= 27 ? 'lines' : SAFARI_NOW >= 26 ? 'dots' : 'share'), LINES = BAR === 'lines', DOTS = BAR === 'dots', NEWER = LINES || DOTS;
+// where Share is: iOS 27 has a menu on the left of the address bar, iOS 26 has three dots on the right, and before that Share had its own button
+const SHARE = 'M12 14.500V3.500M8 7l4-4 4 4M8 10.500H6.500A1.500 1.500 0 0 0 5 12v7.500A1.500 1.500 0 0 0 6.500 21h11a1.500 1.500 0 0 0 1.500-1.500V12a1.500 1.500 0 0 0-1.500-1.500H16', PLUSBOX = 'M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3M12 8.500v7M8.500 12h7', MORE = 'M5.500 12h.01M12 12h.01M18.500 12h.01', MENU = 'M5 7h14M5 12h14M5 17h14', TABS = 'M9 9h11v11H9zM5 15V4h11', DOWN = 'M12 4v15M5.500 12.500L12 19l6.500-6.500';
+const SCENES = [ // name, which step it belongs to, how long it stays
+  ['page', 0, 1150], ...(NEWER ? [['dots', 0, 420], ['menu', 0, 1000], ['share', 0, 560]] : [['sharebar', 0, 560]]),
+  ...(LINES ? [['sheet', 1, 1250], ['more', 1, 520], ['find', 1, 1150]] : [['sheet', 1, 1000], ['drag', 1, 1150], ['find', 1, 620]]), ['pick', 1, 560],
+  ['form', 2, 1250], ['add', 2, 520], ['land', 2, 1300], ['aim', 2, 700], ['tap', 2, 380], ['open', 2, 1500]
+];
+class Guide extends Component {
+  constructor(p) { super(); this.state = { at: 0, held: false }; }
+  componentDidMount() { if (!this.props.wait) this.run(); this.seen = () => { if (document.hidden) clearTimeout(this.t); else if (!this.props.wait) this.run(); }; document.addEventListener('visibilitychange', this.seen); }
+  componentDidUpdate(old) { if (old.wait && !this.props.wait) this.run(); }
+  componentWillUnmount() { clearTimeout(this.t); document.removeEventListener('visibilitychange', this.seen); }
+  run() { clearTimeout(this.t); if (still()) return; this.t = setTimeout(() => { const at = (this.state.at + 1) % SCENES.length; this.setState({ at }, () => this.run()); }, SCENES[this.state.at][2]); }
+  step(n) { const at = SCENES.findIndex((x) => x[1] === n), end = SCENES.map((x) => x[1]).lastIndexOf(n); this.setState({ at: still() ? [end, end, end][n] : at }, () => this.run()); }
+  render({ onWeb, wait }, { at }) {
+    const [name, on] = SCENES[at], long = SCENES.reduce((t, x) => t + (x[1] === on ? x[2] : 0), 0), Key = ({ d, w = 2.4 }) => html`<span class="gkey"><${Icon} size=${19} w=${w} d=${d} /></span>`;
+    const line = (d, t, hot) => html`<div class=${'gl' + (hot ? ' hot' : '')}><span>${t}</span><${Icon} size=${17} w=${2.2} d=${d} /></div>`, icon = html`<img alt="" src=${new URL('icon.webp', HERE).href} />`;
+    const steps = [
+      [NEWER ? html`Tap <${Key} d=${LINES ? MENU : MORE} w=${LINES ? 2.8 : 4.2} /> then <b>Share</b> <${Key} d=${SHARE} />` : html`Tap <b>Share</b> <${Key} d=${SHARE} />`, LINES ? 'Left side of the address bar' : DOTS ? 'Bottom right of Safari' : 'Bottom of Safari'],
+      [html`Choose <b>Add to Home Screen</b>`, LINES ? 'Tap View More to find it' : 'Scroll down if you don’t see it'],
+      [html`Tap <b>Add</b>`, NEWER && SCENES.findIndex((x) => x[0] === 'land') > at ? 'Leave “Open as Web App” on' : 'Then open it from your Home Screen']
+    ];
+    return html`<main class=${'sheet hello guide g-' + name + (LINES ? ' g-lines' : DOTS ? '' : ' g-old') + (wait ? ' g-wait' : '')}>
+      <h2 data-in>Put Kharcha on<br />your iPhone</h2>
+      <div class="gcard" ref=${(e) => { if (e) this.props.card(e); }}><div class="gphone" aria-hidden="true">
+        <div class="ghome">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => html`<i key=${i} class=${i === 6 ? 'slot' : ''}></i>`)}</div>
+        <div class="gpage"><span class="gmark" ref=${(e) => { if (e) this.props.mark(e); }}>${icon}</span><strong>Kharcha</strong>
+          <div class="gbar">${LINES ? html`<span class="gb"><${Icon} size=${15} w=${3} d="M14.500 5l-7 7 7 7" /></span><span class="gurl"><span class="gmore"><${Icon} size=${16} w=${2.8} d=${MENU} /></span>Kharcha</span><span class="gb"><${Icon} size=${16} w=${2.4} d=${TABS} /></span>` : DOTS ? html`<span class="gb"><${Icon} size=${15} w=${3} d="M14.500 5l-7 7 7 7" /></span><span class="gurl">Kharcha</span><span class="gb gmore"><${Icon} size=${17} w=${4.2} d=${MORE} /></span>` : html`<span class="gurl">Kharcha</span><span class="grow"><${Icon} size=${17} w=${2.6} d="M14.500 5l-7 7 7 7" /><${Icon} size=${17} w=${2.6} d="M9.500 5l7 7-7 7" /><span class="gsh"><${Icon} size=${19} w=${2.4} d=${SHARE} /></span><${Icon} size=${17} w=${2.4} d="M12 6.500C10 5 7 4.500 3.500 5v13.500c3.500-.5 6.500 0 8.500 1.500c2-1.500 5-2 8.500-1.500V5C17 4.500 14 5 12 6.500v13.500" /><${Icon} size=${17} w=${2.4} d="M9 9h11v11H9zM5 15V4h11" /></span>`}</div>
+        </div>
+        ${NEWER && html`<div class="gmenu">${line(SHARE, 'Share', true)}${line('M7 4h10v16l-5-4-5 4z', 'Bookmark')}${line('M12 5v14M5 12h14', 'New Tab')}</div>`}
+        <div class="gshade"></div>
+        <div class="gsheet"><u></u><div class="gwin"><div class="glist">${line('M9 9h11v11H9zM5 15V4h11', 'Copy')}${line('M7 4h10v16l-5-4-5 4z', 'Add Bookmark')}${line('M5 6h14M5 12h14M5 18h9', 'Reading List')}${line('M10.500 4a6.500 6.500 0 1 0 0 13a6.500 6.500 0 1 0 0-13M15.500 15.500L20.500 20.500', 'Find on Page')}${LINES && html`<div class="gvm">${line('M6 9l6 6 6-6', 'View More')}</div>`}${line(PLUSBOX, 'Add to Home Screen', true)}${line('M4 20l1-4L16 5l3 3L8 19z', 'Markup')}</div></div></div>
+        <div class="gform"><div class="gtop"><span>Cancel</span><b>Add</b></div><div class="gname"><span class="gmark"></span><strong>Kharcha</strong></div>${NEWER && html`<div class="gweb"><span>Open as Web App</span><em></em></div>`}</div>
+        <div class="gicon">${icon}</div><div class="gopen"><span class="gmark">${icon}</span></div>
+        <div class="gfinger"><i></i></div>
+      </div></div>
+      <ol class="gsteps">${steps.map(([t, small], i) => html`<li key=${i} data-in><button class=${i === on ? 'on' : ''} aria-current=${i === on ? 'step' : null} onClick=${() => this.step(i)}><u key=${on + '-' + (i === on)} style=${{ animationDuration: long + 'ms' }}></u><span class="gn">${i + 1}</span><span class="gt"><span>${t}</span><small><span class="swap" key=${small}>${small}</span></small></span></button></li>`)}</ol>
+      <div class=${'gfoot' + (LINES ? ' left' : DOTS ? '' : ' mid')}><button onClick=${onWeb}>Use it here instead</button>${!/iPad/.test(UA) && html`<span class="ghere" aria-hidden="true"><span>${NEWER ? 'It’s here' : 'Here'}</span><${Icon} size=${22} w=${3.2} d=${DOWN} /></span>`}</div>
+    </main>`;
+  }
+}
+
 class App extends Component {
   constructor() {
     super();
-    this.state = { kind: 'month', pick: this.favourite(), dark: Data.look === 'dark', intro: !still() && !this.locked(), ready: still(), quiet: false, warp: false, slid: '', coin: null, inked: 0, settings: false, done: null, again: 0, ride: '', monthly: false, view: 'cal', cal: '', dayOn: '', search: false, q: '', pal: null, palMode: 'more', palAmt: '', palFor: '', reps: false, rep: null, toast: null, sorting: false, editing: '', add: false, analyst: false, detail: '', month: '', months: false, owed: false, noting: null, splitting: false, lending: false, friend: '', lendAmt: '', lendFor: '', note: '', day: Data.today, who: [], all: false, tick: '', cat: 'Food', pay: 'UPI', typed: '', gone: '', busy: false, open: '', pop: null, ...this.size() };
+    this.state = { kind: 'month', pick: this.favourite(), dark: Data.look === 'dark', intro: !still() && (!this.locked() || (this.guiding() && SAFARI)), ready: still(), quiet: false, warp: false, slid: '', coin: null, inked: 0, settings: false, done: null, again: 0, ride: '', monthly: false, view: 'cal', cal: '', dayOn: '', search: false, q: '', pal: null, palMode: 'more', palAmt: '', palFor: '', reps: false, rep: null, toast: null, sorting: false, editing: '', add: false, analyst: false, detail: '', month: '', months: false, owed: false, noting: null, splitting: false, lending: false, friend: '', lendAmt: '', lendFor: '', note: '', day: Data.today, who: [], all: false, tick: '', cat: 'Food', pay: 'UPI', typed: '', gone: '', busy: false, open: '', pop: null, ...this.size() };
     if (this.state.intro) this.metal = silver();
     this.dark = Data.look === 'dark'; root.classList.toggle('dark', this.dark); this.day = Data.today;
     Data.listen(() => this.forceUpdate());
   }
-  locked() { return Data.online && !Data.signedIn; }
+  locked() { return !!Data.guide || (Data.online && !Data.signedIn); }
+  guiding() { return this.locked() && ISPHONE && !(this.state && this.state.web) && !(navigator.standalone === true || matchMedia('(display-mode: standalone)').matches); } // in the browser, before it is on the Home Screen
   favourite() { const t = Data.today, l = C.between(C.rupees(Data.list), t.slice(0, 7) + '-01', t); return l.length ? C.byCat(l.map(place))[0].name : (this.state && this.state.pick) || 'Swiggy'; }
   size() { // a 390-wide stage that covers the whole screen, a hair over every edge so no line of background can show
     const w = innerWidth, framed = w > 500, safe = document.getElementById('safe'), cs = safe && getComputedStyle(safe), t = cs ? parseFloat(cs.paddingTop) || 0 : 0, b = cs ? parseFloat(cs.paddingBottom) || 0 : 0;
@@ -110,9 +158,9 @@ class App extends Component {
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.shut(); else { this.newDay(); this.fresh(); } }); addEventListener('pagehide', () => this.shut());
     addEventListener('online', () => Data.sync()); setInterval(() => { if (document.hidden) return; this.newDay(); if (Data.waiting) Data.sync(); }, 20000);
     const first = document.getElementById('first'); if (!this.state.intro && first) first.remove(); this.repeats();
-    if (!VIEW || !this.state.intro) this.fresh(); if (this.state.intro) this.opening().then(() => { if (VIEW) this.fresh(); this.news(); }); else { this.setState({ ready: true }); if (!this.locked()) this.news(); }
+    if (!VIEW || !this.state.intro) this.fresh(); if (this.state.intro) this.opening().then(() => { if (VIEW) this.fresh(); if (!this.locked()) this.news(); }); else { this.setState({ ready: true }); if (!this.locked()) this.news(); }
   }
-  componentDidUpdate() { const s = this.state, m = document.querySelector('meta[name=theme-color]'), v = (this.locked() || s.intro || s.done || (s.add && Data.addLight) ? 'bright' : this.layer() ? (s.analyst && !s.detail ? 'an' : 'deep') : 'ground'); const c = color(v); if (m && m.content !== c) m.content = c; if (!s.framed && this.back !== v) { root.style.background = `var(--${v})`; this.back = v; } if (this.was && !this.locked()) { this.was = false; this.setState({ intro: !still(), ready: still(), pick: this.favourite() }, () => { if (!still()) this.opening(); }); } else if (this.locked()) this.was = true; }
+  componentDidUpdate() { const s = this.state, m = document.querySelector('meta[name=theme-color]'), v = (this.locked() || s.intro || s.done || (s.add && Data.addLight) ? 'bright' : this.layer() ? (s.analyst && !s.detail ? 'an' : 'deep') : 'ground'); const c = color(v); if (m && m.content !== c) m.content = c; if (!s.framed && this.back !== v) { root.style.background = `var(--${v})`; this.back = v; } if (this.was && !this.locked()) { this.was = false; this.setState({ intro: !still(), ready: still(), pick: this.favourite() }, () => { if (!still()) this.opening(); }); } else if (this.locked() && !s.intro) this.was = true; }
 
   async fresh() { // view only: with no internet it says how old the numbers are
     await Data.sync(); if (!VIEW || Data.status !== 'offline' || !Data.when || this.locked()) return; const t = new Date(Data.when), d = C.of(t); this.say('No internet. Updated ' + (d === Data.today ? 'at ' + t.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : C.shortDate(d)));
@@ -164,7 +212,7 @@ class App extends Component {
       for (let i = 0; i < 60 && !seen(); i++) await frame(); await frame(); await frame(); box.querySelector('img').style.visibility = 'hidden'; // never hide the still before the live one is really on the screen
       play(this.plateEl, [{ transform: 'rotate(0deg)' }, { transform: 'rotate(-64deg)' }], { duration: 1650, easing: 'cubic-bezier(.45,.05,.3,1)', fill: 'both' }); if (hurry) live.fast(); spun = live.spin(1050); await Promise.race([spun, wait(980)]);
     }
-    const sum = this.totalEl; if (sum) sum.classList.add('land'); this.setState({ ready: true }); await frame(); const spot = sum && sum.querySelector('.coin u'), go = [this.fold()];
+    const guide = this.guiding(), sum = guide ? this.markEl : this.totalEl; if (sum) sum.classList.add('land'); this.setState({ ready: true }); await frame(); const spot = sum && (guide ? sum : sum.querySelector('.coin u')), go = [this.fold()]; if (guide) this.rise(this.box);
     if (spot && this.introEl) { const a = box.getBoundingClientRect(), b = spot.getBoundingClientRect(), S = this.state.s, k = b.width / a.width, x = (b.left + b.width * 0.5 - a.left - a.width * 0.5) / S, y = (b.top + b.height * 0.5 - a.top - a.height * 0.5) / S; // it lifts a little, then drops into its place in the total and stays there
       go.push(play(box, [{ transform: 'translate(0px, 0px) scale(1)', opacity: 1, easing: 'cubic-bezier(.4,0,.6,1)' }, { transform: `translate(${x * 0.18}px, ${y * 0.3}px) scale(1.06)`, opacity: 1, offset: 0.26, easing: 'cubic-bezier(.5,0,.15,1)' }, { transform: `translate(${x}px, ${y}px) scale(${k})`, opacity: 1, offset: 0.8 }, { transform: `translate(${x}px, ${y}px) scale(${k})`, opacity: 0 }], { duration: 720, fill: 'forwards' }), (async () => { await wait(560); sum.classList.remove('land'); if (spot.isConnected) spot.animate([{ scale: '1.16' }, { scale: '.96', offset: 0.5 }, { scale: '1' }], { duration: 380, easing: 'ease-out' }); })()); }
     await Promise.all([...go, spun]); if (sum) sum.classList.remove('land'); if (live) live.end(); this.live = null; this.setState({ intro: false });
@@ -345,7 +393,7 @@ class App extends Component {
     const go = s.ready, pick = s.pick, short = m.slice(0, 3), say = (Data.second ? 'Private, ' : '') + (s.kind === 'week' ? (Data.second ? 'week' : 'This week') : s.kind === 'half' ? '1 to 15 ' + short : s.kind === 'rest' ? '16 to ' + C.daysIn(today.slice(0, 7)) + ' ' + short : Data.second ? short : m), pop = s.pop;
     const debts = Data.list.concat(Data.lent), due = this.friends(), dueOf = (cur) => C.sum(debts.filter((e) => e.cur === cur).flatMap(waiting)), owes = [dueOf('INR') || !dueOf('USD') ? C.rs(dueOf('INR')) : '', dueOf('USD') ? C.usd(dueOf('USD')) : ''].filter(Boolean), over = !!s.done || (!!this.layer() && !(s.analyst && this.layer()[0] === 'anBox'));
     const stage = { height: s.H + 'px', transform: `translate(${s.x}px, ${s.y}px) scale(${s.s})`, '--top': s.top + 'px', '--foot': s.foot + 'px' }; root.classList.toggle('framed', s.framed);
-    if (this.locked()) return html`<div class=${'stage' + (s.framed ? ' round' : '')} ref=${(e) => { if (e) this.box = e; }} style=${stage}>${this.welcome(s)}</div>`;
+    if (this.locked()) return html`<div class=${'stage' + (s.framed ? ' round' : '') + (s.intro ? ' busy' : '')} ref=${(e) => { if (e) this.box = e; }} style=${stage}>${this.welcome(s)}${s.intro && this.metalPlate()}</div>`;
     return html`<div class=${'stage' + (s.framed ? ' round' : '') + (s.busy || s.intro ? ' busy' : '')} ref=${(e) => { if (e) this.box = e; }} style=${stage}>
       ${s.warp && html`<canvas class="space-cv" aria-hidden="true" ref=${(e) => { if (e) { this.spaceEl = e; e.zoom = s.s; } }}></canvas>`}
       <main class="sheet" inert=${over || s.analyst} ref=${(e) => { if (e) this.mainEl = e; }}>
@@ -383,7 +431,7 @@ class App extends Component {
       ${s.noting && this.noter(s)}
       ${s.coin && html`<canvas class="coin" aria-hidden="true" style=${{ left: s.coin.x + 'px' }} ref=${(e) => { if (e) { this.coinEl = e; e.zoom = s.s; } }}></canvas>`}
       ${s.toast && html`<div class=${'toast' + (over ? ' low' : '')} key=${s.toast.id} role="status"><span>${s.toast.text}</span>${s.toast.undo && html`<button onClick=${() => { s.toast.undo(); this.setState({ toast: null }); }}>Undo</button>`}</div>`}
-      ${s.intro && html`<div class="intro" key="metal" ref=${(e) => { if (e) this.folds = [e, e.firstChild, e.firstChild.firstChild, e.firstChild.firstChild.firstChild]; }}><div><div><div><div><img alt="" src=${METAL()[0].src} ref=${(e) => { if (e) this.plateEl = e; }} /></div></div></div></div></div><div class="silver" key="silver" aria-hidden="true" ref=${(e) => { this.introEl = e; }}><img alt="" src=${METAL()[1].src} /></div>`}
+      ${s.intro && this.metalPlate()}
     </div>`;
   }
   adder(s, all) {
@@ -589,9 +637,10 @@ class App extends Component {
     </section>`;
   }
   async enterPass(e) { e.preventDefault(); const p = (this.state.pass || '').trim(); if (!p || this.state.opening) return; this.setState({ opening: true, trouble: '' }); const r = await Data.login(p); this.setState({ opening: false, pass: r ? this.state.pass : '', trouble: r ? SAY[r] || SAY.bad_request : '' }); }
+  metalPlate() { return html`<div class="intro" key="metal" ref=${(e) => { if (e) this.folds = [e, e.firstChild, e.firstChild.firstChild, e.firstChild.firstChild.firstChild]; }}><div><div><div><div><img alt="" src=${METAL()[0].src} ref=${(e) => { if (e) this.plateEl = e; }} /></div></div></div></div></div><div class="silver" key="silver" aria-hidden="true" ref=${(e) => { this.introEl = e; }}><img alt="" src=${METAL()[1].src} /></div>`; }
   welcome(s) {
-    const phone = /iPhone|iPad|iPod/.test(navigator.userAgent), app = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
-    return html`<main class="sheet hello"><div class="mark"><${Drawing} name="Rupee" hue=${ON_BRIGHT} h=${s.H} zoom=${s.s} /></div><h2>Kharcha</h2>${phone && !app && !s.web ? html`<ol><li>Tap the Share button in Safari</li><li>Choose Add to Home Screen</li><li>Open Kharcha from there</li></ol><button class="save" onClick=${() => this.setState({ web: true })}>Use it here instead</button>`
+    if (this.guiding() && SAFARI) return html`<${Guide} wait=${s.intro} card=${(e) => { this.boardEl = e; }} mark=${(e) => { this.markEl = e; }} onWeb=${() => this.setState({ web: true })} />`;
+    return html`<main class="sheet hello"><div class="mark"><${Drawing} name="Rupee" hue=${ON_BRIGHT} h=${s.H} zoom=${s.s} /></div><h2>Kharcha</h2>${this.guiding() ? html`<p class="gother">Open this page in <b>Safari</b> to put Kharcha on your Home Screen.</p><button class="save" onClick=${() => this.setState({ web: true })}>Use it here instead</button>`
       : html`<form onSubmit=${(e) => this.enterPass(e)}><input id="pass" type="password" aria-label="Passcode" placeholder="Passcode" autocomplete="current-password" autocapitalize="none" value=${s.pass || ''} onInput=${(e) => this.setState({ pass: e.target.value, trouble: '' })} />${s.trouble && html`<p role="alert">${s.trouble}</p>`}<button class="save">${s.opening ? 'Opening…' : 'Open'}</button></form>`}</main>`;
   }
   finished(s) {
